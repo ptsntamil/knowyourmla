@@ -13,101 +13,100 @@ import {
 
 export const revalidate = 86400;
 
+const OG_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
+};
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string; year: string; type: string }> }
 ) {
   try {
     const { slug, year, type } = await params;
+    const trimmedSlug = slug?.trim();
+    if (!trimmedSlug) {
+      return new Response('Party not found', {
+        status: 404,
+        headers: { 'Cache-Control': 'public, max-age=3600' },
+      });
+    }
     
     // Normalize year: if 'all', it will be undefined in fetchPartyDetails
     const yearParam = year === 'all' ? undefined : year;
     
-    const data = await fetchPartyDetails(slug, yearParam);
+    const data = await fetchPartyDetails(trimmedSlug, yearParam);
     if (!data || !data.party) {
-      throw new Error(`Party not found: ${slug}`);
+      return new Response('Party not found', {
+        status: 404,
+        headers: { 'Cache-Control': 'public, max-age=3600' },
+      });
     }
 
     const { party, analytics } = data;
     const partyName = party.short_name || party.name;
-    const displayYear = year === 'all' ? '' : ` (${year})`;
 
+    let jsx;
     switch (type) {
       case 'stats':
-        return new ImageResponse(
-          generatePartyStatsCard(partyName, {
-            totalContested: analytics.stats.totalContested,
-            totalWins: analytics.stats.totalWins,
-            winRate: analytics.stats.winRate
-          }),
-          { ...OG_SIZE }
-        );
+        jsx = generatePartyStatsCard(partyName, {
+          totalContested: analytics.stats.totalContested,
+          totalWins: analytics.stats.totalWins,
+          winRate: analytics.stats.winRate
+        });
+        break;
 
       case 'assets':
-        return new ImageResponse(
-          generatePartyAssetsCard(partyName, {
-            crorepatiCount: analytics.assets.crorepatiCount,
-            crorepatiPercentage: analytics.assets.crorepatiPercentage,
-            highestName: analytics.assets.highestName || "N/A",
-            highestValue: analytics.assets.highest ? `Rs. ${(analytics.assets.highest / 10000000).toFixed(1)} Cr` : "N/A"
-          }),
-          { ...OG_SIZE }
-        );
+        jsx = generatePartyAssetsCard(partyName, {
+          crorepatiCount: analytics.assets.crorepatiCount,
+          crorepatiPercentage: analytics.assets.crorepatiPercentage,
+          highestName: analytics.assets.highestName || "N/A",
+          highestValue: analytics.assets.highest ? `Rs. ${(analytics.assets.highest / 10000000).toFixed(1)} Cr` : "N/A"
+        });
+        break;
 
       case 'criminal':
-        return new ImageResponse(
-          generatePartyCriminalCard(partyName, {
-            total: analytics.criminal.total,
-            percentage: analytics.criminal.percentage
-          }),
-          { ...OG_SIZE }
-        );
+        jsx = generatePartyCriminalCard(partyName, {
+          total: analytics.criminal.total,
+          percentage: analytics.criminal.percentage
+        });
+        break;
 
       case 'youngest':
-        if (analytics.age.youngest) {
-          return new ImageResponse(
-            generatePartyYoungestCard(partyName, {
+        jsx = analytics.age.youngest
+          ? generatePartyYoungestCard(partyName, {
               name: analytics.age.youngestName,
               age: analytics.age.youngest
-            }),
-            { ...OG_SIZE }
-          );
-        }
+            })
+          : generatePartyStatsCard(partyName, {
+              totalContested: analytics.stats.totalContested,
+              totalWins: analytics.stats.totalWins,
+              winRate: analytics.stats.winRate
+            });
         break;
 
       case 'gender':
-        return new ImageResponse(
-          generatePartyGenderCard(partyName, {
-            female: analytics.gender.female,
-            femalePercentage: analytics.gender.femalePercentage
-          }),
-          { ...OG_SIZE }
-        );
+        jsx = generatePartyGenderCard(partyName, {
+          female: analytics.gender.female,
+          femalePercentage: analytics.gender.femalePercentage
+        });
+        break;
 
       default:
-        // Default to stats card
-        return new ImageResponse(
-          generatePartyStatsCard(partyName, {
-            totalContested: analytics.stats.totalContested,
-            totalWins: analytics.stats.totalWins,
-            winRate: analytics.stats.winRate
-          }),
-          { ...OG_SIZE }
-        );
+        jsx = generatePartyStatsCard(partyName, {
+          totalContested: analytics.stats.totalContested,
+          totalWins: analytics.stats.totalWins,
+          winRate: analytics.stats.winRate
+        });
+        break;
     }
 
-    // Fallback if type matched but data missing
-    return new ImageResponse(
-      generatePartyStatsCard(partyName, {
-        totalContested: analytics.stats.totalContested,
-        totalWins: analytics.stats.totalWins,
-        winRate: analytics.stats.winRate
-      }),
-      { ...OG_SIZE }
-    );
+    return new ImageResponse(jsx, { ...OG_SIZE, headers: OG_CACHE_HEADERS });
 
   } catch (error) {
     console.error('Error generating Party OG image:', error);
-    return new Response(`Failed to generate image`, { status: 500 });
+    return new Response(`Failed to generate image`, {
+      status: 500,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 }

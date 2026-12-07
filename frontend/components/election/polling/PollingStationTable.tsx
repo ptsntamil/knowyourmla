@@ -33,6 +33,7 @@ interface PollingStationTableProps {
   selectedWinnerId?: string | null;
   onResetWinnerFilter?: () => void;
   lookups?: PollingStationLookups;
+  stationLinkPrefix?: string;
 }
 
 type SortKey = 'no' | 'turnout' | 'margin' | 'nota' | 'winner' | 'total' | string;
@@ -45,7 +46,8 @@ const PollingStationTable: React.FC<PollingStationTableProps> = ({
   selectedCandidateIds,
   selectedWinnerId,
   onResetWinnerFilter,
-  lookups
+  lookups,
+  stationLinkPrefix,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRevenueVillage, setSelectedRevenueVillage] = useState<string>('');
@@ -1001,7 +1003,9 @@ const PollingStationTable: React.FC<PollingStationTableProps> = ({
                                   </div>
                                 </div>
                                 <Link
-                                  href={`/tn/constituency/${constituencySlug}/election/${year}/polling-station/${station.pollingStationNo}`}
+                                  href={stationLinkPrefix 
+                                    ? `${stationLinkPrefix}/station-${station.pollingStationNo}` 
+                                    : `/tn/constituency/${constituencySlug}/election/${year}/polling-station/${station.pollingStationNo}`}
                                   className="flex items-center justify-center gap-4 w-full py-5 bg-[#071120] text-[#F4B63D] rounded-2xl text-[11px] font-black uppercase tracking-[0.3em] hover:bg-[#F4B63D] hover:text-[#071120] hover:shadow-2xl hover:shadow-[#F4B63D]/20 transition-all duration-500 group/btn shadow-2xl border border-white/10"
                                 >
                                   Deep Analysis 

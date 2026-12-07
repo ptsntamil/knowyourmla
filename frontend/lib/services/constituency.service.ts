@@ -43,7 +43,7 @@ export class ConstituencyService {
         return constituencies;
       },
       ["constituencies-list"],
-      { revalidate: 86400, tags: ["constituencies"] }
+      { revalidate: 604800, tags: ["all-constituencies", "constituencies"] }
     )(districtId);
   }
 
@@ -175,7 +175,7 @@ export class ConstituencyService {
         };
       },
       ["constituency-winner-history", constituencyId],
-      { revalidate: 86400, tags: [`constituency-history-${constituencyId}`] }
+      { revalidate: 604800, tags: ["all-constituencies", `constituency:${constituencyId.replace(/^CONSTITUENCY#/i, "").toLowerCase()}`, `constituency-history-${constituencyId}`] }
     )(constituencyId);
   }
 }

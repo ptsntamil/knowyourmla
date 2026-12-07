@@ -19,29 +19,32 @@ import { buildDashboardFilterOptions } from "./dashboard.filters";
 import { PreElectionDashboardPayload } from "./dashboard.types";
 import { sortByPartyOrder } from "./dashboard.utils";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 
 /**
  * Single source of truth for the Tamil Nadu Pre-Election Dashboard.
  * Aggregates data from DynamoDB, normalizes it, and derives advanced metrics/insights.
  */
 export const getTamilNaduPreElectionDashboardData = cache(async (currentYear: number | string = ELECTION_YEAR_CURRENT, priorYear: number | string = ELECTION_YEAR_PRIOR): Promise<PreElectionDashboardPayload | null> => {
-  const mlaRepo = new MLARepository();
-  const partyRepo = new PartyRepository();
-  const constituencyRepo = new ConstituencyRepository();
-  const districtRepo = new DistrictRepository();
-  const personRepo = new PersonRepository();
+  return unstable_cache(
+    async (currYr: number | string, prevYr: number | string): Promise<PreElectionDashboardPayload | null> => {
+      const mlaRepo = new MLARepository();
+      const partyRepo = new PartyRepository();
+      const constituencyRepo = new ConstituencyRepository();
+      const districtRepo = new DistrictRepository();
+      const personRepo = new PersonRepository();
 
-  try {
-    // 1. Fetch all raw data in parallel
-    const [
-      candidates2026,
-      candidates2021,
-      parties,
-      constituencies,
-      districts
-    ] = await Promise.all([
-      mlaRepo.getAllCandidatesByYear(Number(currentYear)),
-      mlaRepo.getWinnersByYear(Number(priorYear)),
+      try {
+        // 1. Fetch all raw data in parallel
+        const [
+          candidates2026,
+          candidates2021,
+          parties,
+          constituencies,
+          districts
+        ] = await Promise.all([
+          mlaRepo.getAllCandidatesByYear(Number(currYr)),
+          mlaRepo.getWinnersByYear(Number(prevYr)),
       partyRepo.getAllParties(),
       constituencyRepo.getAllConstituencies(),
       districtRepo.getAllDistricts()
@@ -118,7 +121,14 @@ export const getTamilNaduPreElectionDashboardData = cache(async (currentYear: nu
     };
 
   } catch (error) {
-    console.error(`Error aggregating dashboard data for ${currentYear} ${ELECTION_STATE}:`, error);
+    console.error(`Error aggregating dashboard data for ${currYr} ${ELECTION_STATE}:`, error);
     return null;
   }
+    },
+    ["tn-pre-election-dashboard", String(currentYear), String(priorYear)],
+    {
+      revalidate: 604800,
+      tags: ["pre-election-dashboard", `election:${currentYear}`, "all-constituencies"],
+    }
+  )(currentYear, priorYear);
 });

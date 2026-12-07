@@ -7,25 +7,29 @@ This map provides a high-level overview of the KnowYourMLA project structure, ma
 - `/tn/districts/[slug]` → **District Detail:** List of constituencies and district-level electorate stats.
 - `/tn/mla/list` → **MLA Search:** Statewide searchable and filterable list of all MLAs.
 - `/tn/mla/[slug]` → **MLA Profile:** Deep dive into a specific candidate's history, assets, and performance.
-- `/tn/constituency/[slug]` → **Constituency Detail:** Historical winner data and electorate trends for a specific seat.
+- `/tn/constituency/[slug]` → **Constituency Detail:** Historical winner data, electorate trends, and Polling Station Intelligence summary.
+- `/tn/booths` → **Statewide Polling Station Directory:** Searchable directory and electoral footprint across all 74,893 booths and 234 ACs.
+- `/tn/booths/[constituency-slug]` → **Constituency Booth Dashboard:** Granular booth-level roster, ECI demarcations, and voting analytics.
+- `/tn/booths/[constituency-slug]/[station-slug]` → **Polling Station Deep Dive:** Specific booth demarcation, facilities, voter share bars, and adjacent booth navigation.
 - `/parties` → **Parties Index:** List of all political parties with filter options.
 - `/parties/[slug]` → **Party Dashboard:** Comprehensive analytics, candidate roster, and election performance for a party.
 
 ## 2. Page Type Taxonomy
-- **List Pages:** `/tn`, `/tn/mla/list`, `/parties`. Focus on navigation, filtering, and high-level summaries.
-- **Detail Pages:** `/tn/mla/[slug]`, `/tn/constituency/[slug]`, `/tn/districts/[slug]`. Focus on specific entity data and deep insights.
-- **Analytics Dashboards:** `/parties/[slug]`. Data-heavy pages with multiple charts, tabs, and filtered views.
+- **List Pages:** `/tn`, `/tn/mla/list`, `/parties`, `/tn/booths`. Focus on navigation, filtering, and high-level summaries.
+- **Detail Pages:** `/tn/mla/[slug]`, `/tn/constituency/[slug]`, `/tn/districts/[slug]`, `/tn/booths/[constituency-slug]/[station-slug]`. Focus on specific entity data and deep insights.
+- **Analytics Dashboards:** `/parties/[slug]`, `/tn/booths/[constituency-slug]`. Data-heavy pages with multiple charts, tables, and filtered views.
 
 ## 3. Component Responsibility Map
-- **UI Primitives (`/components/ui`):** Functional, style-only components.
-- **SEO Layer (`/components/seo`):** Components that inject metadata, schema, or SEO-optimized content blocks.
-- **Feature Components (`/components/`):** Business-logic heavy components tied to specific entities (MLA, Party, etc.).
+- **UI Primitives (`/components/ui`):** Functional, style-only components (`Badge`, `PartyBadge`, `SectionHeader`).
+- **SEO Layer (`/components/seo`):** Components that inject metadata, schema, or SEO-optimized content blocks (`BreadcrumbSchema`, `FAQSection`).
+- **Feature Components (`/components/`):** Business-logic heavy components tied to specific entities (MLA, Party, Polling Stations).
+  - Polling Station Components: `ConstituencyPollingStationSection.tsx`, `ConstituencyDirectoryTable.tsx`, `PollingStationTable.tsx`, `CandidateComparisonSelector.tsx`, `WinnerFilterCards.tsx`.
 - **Layout Layer (`/components/layout`):** Navigation, footer, and structural wrappers.
 
 ## 4. Data Layer Architecture
 - **Consumer:** Next.js Page (Server Component).
-- **Service Layer:** `services/api.ts` (Aggregates and fetches data).
-- **Internal Services (`/lib/services/`):** Direct database/logic access used by the V2 API pattern.
+- **Service Layer:** `services/api.ts` (Aggregates and fetches data), `lib/services/polling-station.service.ts` (Dedicated polling station service).
+- **Repositories (`/lib/repositories/`):** DynamoDB data access (`polling-station.repository.ts`, `polling-result.repository.ts`).
 - **Types:** Defined in `types/models.ts` and `types/api.ts`.
 
 ## 5. SEO & Metadata Layer

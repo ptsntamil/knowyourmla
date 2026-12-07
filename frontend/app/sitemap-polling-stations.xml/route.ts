@@ -3,7 +3,7 @@ import { fetchConstituencies } from '@/services/api';
 import { generateXml, slugify } from '@/lib/sitemap-utils';
 import { LATEST_ELECTION_YEAR } from '@/lib/constants/elections';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 86400;
 
 export async function GET() {
   const domain = process.env.NEXT_PUBLIC_BASE_URL || 'https://knowyourmla.info';
@@ -14,21 +14,35 @@ export async function GET() {
     const constituencies = await fetchConstituencies();
     const urls: { url: string; lastModified: Date; changeFrequency: string; priority: number }[] = [];
 
-    // Process all constituencies in parallel to generate precise sitemaps
+    // 1. Root Polling Stations Intelligence Directory
+    urls.push({
+      url: `${tnBaseUrl}/booths`,
+      lastModified: new Date(),
+      changeFrequency: 'daily',
+      priority: 0.9,
+    });
+
+    // 2. Constituency booth dashboards & legacy polling station routes
     await Promise.all(
-      (constituencies || []).map(async (c: any) => {
-        const slug = c.slug || slugify(c.name);
+      (constituencies || []).map(async (c: { slug?: string; name?: string; id?: string }) => {
+        const slug = c.slug || (c.name ? slugify(c.name) : "");
         if (!slug) return;
 
-        const constituencyId = c.id || `CONSTITUENCY#${slug}`;
-        const baseUrl = `${tnBaseUrl}/constituency/${slug}/election/${currentYear}/polling-stations`;
-
-        // Main Polling Stations table page
+        // Modern Booth Intelligence URL
         urls.push({
-          url: baseUrl,
+          url: `${tnBaseUrl}/booths/${slug}`,
           lastModified: new Date(),
-          changeFrequency: 'daily',
+          changeFrequency: 'weekly',
           priority: 0.8,
+        });
+
+        // Legacy election-specific polling stations table URL (preserved for backward compatibility)
+        const legacyBaseUrl = `${tnBaseUrl}/constituency/${slug}/election/${currentYear}/polling-stations`;
+        urls.push({
+          url: legacyBaseUrl,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.6,
         });
       })
     );

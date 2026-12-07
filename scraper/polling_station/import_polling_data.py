@@ -182,6 +182,51 @@ class PollingDataImporter:
 
         return candidate_totals, total_valid, total_nota, total_rej, total_polled
 
+    @staticmethod
+    def _extract_totals_block(block: Dict[str, Any]) -> tuple:
+        """Extracts (cand_totals, valid, nota, rej, total) from a summary/postal/total_votes dict."""
+        cand_totals = {str(k): int(v or 0) for k, v in (block.get("v") or {}).items()}
+        rej = block.get("rejected") if block.get("rejected") is not None else block.get("rej", 0)
+        return (
+            cand_totals,
+            int(block.get("valid", 0)),
+            int(block.get("nota", 0)),
+            int(rej or 0),
+            int(block.get("total", 0)),
+        )
+
+    def _resolve_ac_totals(self, data: Dict[str, Any], stations: List[Dict[str, Any]]) -> tuple:
+        """Resolves AC-level totals preferring total_votes (polling_station_summary + postal).
+
+        Args:
+            data: Full Form 20 JSON dictionary.
+            stations: List of polling station dictionaries.
+
+        Returns:
+            A tuple of (candidate_totals, total_valid, total_nota, total_rej, total_polled).
+        """
+        total_votes = data.get("total_votes")
+        if isinstance(total_votes, dict) and isinstance(total_votes.get("v"), dict):
+            return self._extract_totals_block(total_votes)
+
+        summary = data.get("polling_station_summary")
+        if isinstance(summary, dict) and isinstance(summary.get("v"), dict):
+            cand_totals, t_valid, t_nota, t_rej, t_polled = self._extract_totals_block(summary)
+        else:
+            cand_totals, t_valid, t_nota, t_rej, t_polled = self._calculate_totals(stations)
+
+        postal = data.get("postal")
+        if isinstance(postal, dict) and isinstance(postal.get("v"), dict):
+            p_cands, p_valid, p_nota, p_rej, p_polled = self._extract_totals_block(postal)
+            for cid, votes in p_cands.items():
+                cand_totals[cid] = cand_totals.get(cid, 0) + votes
+            t_valid += p_valid
+            t_nota += p_nota
+            t_rej += p_rej
+            t_polled += p_polled
+
+        return cand_totals, t_valid, t_nota, t_rej, t_polled
+
     def _resolve_candidate_ids(self, json_candidates: Dict[str, Any], const_norm: str) -> Dict[str, str]:
         """Resolve all JSON candidate IDs to database PKs.
 
@@ -237,7 +282,7 @@ class PollingDataImporter:
         Returns:
             The item dictionary to insert, or None if skipped/invalid.
         """
-        ps_val = ps.get('ps')
+        ps_val = ps.get('ps_no') if ps.get('ps_no') is not None else ps.get('ps')
         if ps_val in ['TOTAL_POLLING', 'TOTAL', 'SUMMARY']:
             return None
 
@@ -334,7 +379,8 @@ class PollingDataImporter:
         p_valid = int(postal_data.get('valid', 0))
         p_total = int(postal_data.get('total', 0))
         p_nota = int(postal_data.get('nota', 0))
-        p_rej = int(postal_data.get('rej', 0))
+        p_rej_raw = postal_data.get('rejected') if postal_data.get('rejected') is not None else postal_data.get('rej', 0)
+        p_rej = int(p_rej_raw or 0)
 
         p_results = {}
         for cid, votes in p_v_map.items():
@@ -462,9 +508,9 @@ class PollingDataImporter:
         json_candidates = data.get('candidates', {})
         stations = data.get('stations', [])
 
-        # Pass 1: Calculate total votes for each candidate in this AC
+        # Pass 1: Resolve total votes (total_votes = polling_station_summary + postal)
         candidate_totals, total_valid_votes, total_nota_votes, total_rejected_votes, total_votes_polled = \
-            self._calculate_totals(stations)
+            self._resolve_ac_totals(data, stations)
 
         # Map local_id to db_candidate_pk
         id_map = self._resolve_candidate_ids(json_candidates, const_norm)

@@ -37,6 +37,9 @@ export async function generateMetadata({ params }: PageProps) {
   });
 }
 
+export const revalidate = 604800;
+export const dynamicParams = true;
+
 export async function generateStaticParams() {
   return AVAILABLE_ELECTION_YEARS.map(year => ({ year }));
 }

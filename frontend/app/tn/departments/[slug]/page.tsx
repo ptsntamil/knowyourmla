@@ -11,6 +11,9 @@ import CabinetEventBadge from "@/components/tn/CabinetEventBadge";
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
 
+export const revalidate = 604800;
+export const dynamicParams = true;
+
 interface PageProps {
   params: Promise<{ slug: string }>;
 }

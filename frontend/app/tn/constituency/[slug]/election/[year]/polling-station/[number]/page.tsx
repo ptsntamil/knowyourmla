@@ -26,7 +26,8 @@ interface PageProps {
   }>;
 }
 
-export const revalidate = 86400;
+export const revalidate = 604800;
+export const dynamicParams = true;
 
 const service = new ElectionAnalyticsService();
 

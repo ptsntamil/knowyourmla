@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { MLARepository } from "../../repositories/mla.repository";
 import { PartyRepository } from "../../repositories/party.repository";
 import { derivePartyShortName } from "@/lib/utils/party-utils";
@@ -18,13 +19,16 @@ import { PREVIOUS_ELECTION_YEAR } from "@/lib/constants/elections";
  * Aggregates 2026 pre-election overlay data for a specific constituency.
  */
 export const getConstituencyPreElectionOverlayData = cache(async (slug: string): Promise<ConstituencyPreElectionOverlayData | null> => {
-  const mlaRepo = new MLARepository();
-  const partyRepo = new PartyRepository();
-  const constituencyRepo = new ConstituencyRepository();
-  const districtRepo = new DistrictRepository();
-  const personRepo = new PersonRepository();
+  const normalizedSlug = slug.replace(/^CONSTITUENCY#/i, "").toLowerCase();
+  return unstable_cache(
+    async (targetSlug: string): Promise<ConstituencyPreElectionOverlayData | null> => {
+      const mlaRepo = new MLARepository();
+      const partyRepo = new PartyRepository();
+      const constituencyRepo = new ConstituencyRepository();
+      const districtRepo = new DistrictRepository();
+      const personRepo = new PersonRepository();
 
-  const constituencyId = slug.startsWith("CONSTITUENCY#") ? slug : `CONSTITUENCY#${slug.toLowerCase()}`;
+      const constituencyId = targetSlug.startsWith("CONSTITUENCY#") ? targetSlug : `CONSTITUENCY#${targetSlug.toLowerCase()}`;
 
   try {
     // 1. Fetch constituency context
@@ -138,4 +142,11 @@ export const getConstituencyPreElectionOverlayData = cache(async (slug: string):
     console.error(`Error aggregating constituency overlay data for ${slug}:`, error);
     return null;
   }
+    },
+    ["constituency-pre-election-overlay", normalizedSlug],
+    {
+      revalidate: 604800,
+      tags: ["pre-election-dashboard", "all-constituencies", `constituency:${normalizedSlug}`],
+    }
+  )(normalizedSlug);
 });

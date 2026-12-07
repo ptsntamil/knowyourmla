@@ -1,33 +1,42 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ConstituencyPollingData } from '@/lib/services/election-analytics.service';
+import React, { useMemo, useState } from 'react';
+import {
+  CompactConstituencyPollingData,
+  expandPollingData,
+} from '@/lib/services/shared/polling-payload';
 import CandidateComparisonSelector from '@/components/election/polling/CandidateComparisonSelector';
 import PollingStationTable from '@/components/election/polling/PollingStationTable';
 import WinnerFilterCards from '@/components/election/polling/WinnerFilterCards';
 
 interface ClientPollingViewProps {
-  initialData: ConstituencyPollingData;
+  initialData: CompactConstituencyPollingData;
   slug: string;
   year: number;
+  stationLinkPrefix?: string;
 }
 
-const ClientPollingView: React.FC<ClientPollingViewProps> = ({ initialData, slug, year }) => {
+const ClientPollingView: React.FC<ClientPollingViewProps> = ({ initialData, slug, year, stationLinkPrefix }) => {
+  const expandedData = useMemo(() => expandPollingData(initialData), [initialData]);
+
   // Select all candidates by default for comparison
-  const defaultSelected = initialData.pollingStations[0]?.candidateResults
-    .map(r => r.candidateId) || [];
+  const defaultSelected = initialData.candidates.map(c => c.candidateId);
 
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>(defaultSelected);
   const [selectedWinnerId, setSelectedWinnerId] = useState<string | null>(null);
 
-  // Extract unique candidates across all stations (usually same for all)
-  const candidates = initialData.pollingStations[0]?.candidateResults.map(r => ({
-    id: r.candidateId,
-    name: r.name,
-    partyShort: r.partyShort,
-    colorBg: r.partyColorBg,
-    colorText: r.partyColorText
-  })) || [];
+  // Extract unique candidates from the deduplicated candidate list
+  const candidates = useMemo(
+    () =>
+      initialData.candidates.map(c => ({
+        id: c.candidateId,
+        name: c.name,
+        partyShort: c.partyShort,
+        colorBg: c.partyColorBg,
+        colorText: c.partyColorText,
+      })),
+    [initialData.candidates]
+  );
 
   return (
     <div className="space-y-8">
@@ -40,7 +49,7 @@ const ClientPollingView: React.FC<ClientPollingViewProps> = ({ initialData, slug
 
         <div className="pt-8 border-t border-slate-50">
           <WinnerFilterCards 
-            stations={initialData.pollingStations}
+            stations={expandedData.pollingStations}
             selectedWinnerId={selectedWinnerId}
             onSelectWinner={setSelectedWinnerId}
           />
@@ -48,13 +57,14 @@ const ClientPollingView: React.FC<ClientPollingViewProps> = ({ initialData, slug
       </div>
 
       <PollingStationTable 
-        stations={initialData.pollingStations}
+        stations={expandedData.pollingStations}
         constituencySlug={slug}
         year={year}
         selectedCandidateIds={selectedCandidateIds}
         selectedWinnerId={selectedWinnerId}
         onResetWinnerFilter={() => setSelectedWinnerId(null)}
-        lookups={initialData.lookups}
+        lookups={expandedData.lookups}
+        stationLinkPrefix={stationLinkPrefix}
       />
     </div>
   );

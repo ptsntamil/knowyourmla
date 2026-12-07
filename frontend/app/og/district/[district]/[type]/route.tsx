@@ -13,6 +13,10 @@ import {
 
 export const revalidate = 86400;
 
+const OG_CACHE_HEADERS = {
+  'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
+};
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ district: string; type: string }> }
@@ -24,7 +28,10 @@ export async function GET(
 
     const data = await fetchDistrictInsights(districtId);
     if (!data || !data.insights) {
-      throw new Error(`No insights found for district ${district}`);
+      return new Response('District not found', {
+        status: 404,
+        headers: { 'Cache-Control': 'public, max-age=3600' },
+      });
     }
 
     const { insights, mlas } = data;
@@ -38,7 +45,7 @@ export async function GET(
               seats: insights.dominantParty.seats,
               totalSeats: insights.dominantParty.totalSeats
             }),
-            { ...OG_SIZE }
+            { ...OG_SIZE, headers: OG_CACHE_HEADERS }
           );
         }
         // Fallback to profile if no dominant party data
@@ -53,7 +60,7 @@ export async function GET(
               partyShort: insights.richestMla.partyShort,
               partyColor: insights.richestMla.partyColor
             }),
-            { ...OG_SIZE }
+            { ...OG_SIZE, headers: OG_CACHE_HEADERS }
           );
         }
         break;
@@ -67,7 +74,7 @@ export async function GET(
               partyShort: insights.youngestMla.partyShort,
               partyColor: insights.youngestMla.partyColor
             }),
-            { ...OG_SIZE }
+            { ...OG_SIZE, headers: OG_CACHE_HEADERS }
           );
         }
         break;
@@ -76,52 +83,35 @@ export async function GET(
         if (insights.genderSplit) {
           return new ImageResponse(
             generateDistrictWomenStatsCard(districtName, insights.genderSplit.female, mlas.length),
-            { ...OG_SIZE }
+            { ...OG_SIZE, headers: OG_CACHE_HEADERS }
           );
         }
         break;
-
-      case 'profile':
-      default:
-        // Build top parties for profile card
-        const partyCounts: Record<string, { count: number; color?: string }> = {};
-        mlas.forEach(mla => {
-          if (!partyCounts[mla.partyShort]) {
-            partyCounts[mla.partyShort] = { count: 0, color: mla.partyColor };
-          }
-          partyCounts[mla.partyShort].count++;
-        });
-
-        const topParties = Object.entries(partyCounts)
-          .map(([party, data]) => ({ party, seats: data.count, color: data.color }))
-          .sort((a, b) => b.seats - a.seats);
-
-        return new ImageResponse(
-          generateDistrictProfileCard(districtName, topParties),
-          { ...OG_SIZE }
-        );
     }
 
-    // Default fallback if a specific type failed but we are still here
-    const partyCountsFallback: Record<string, { count: number; color?: string }> = {};
+    // Default / profile fallback
+    const partyCounts: Record<string, { count: number; color?: string }> = {};
     mlas.forEach(mla => {
-      if (!partyCountsFallback[mla.partyShort]) {
-        partyCountsFallback[mla.partyShort] = { count: 0, color: mla.partyColor };
+      if (!partyCounts[mla.partyShort]) {
+        partyCounts[mla.partyShort] = { count: 0, color: mla.partyColor };
       }
-      partyCountsFallback[mla.partyShort].count++;
+      partyCounts[mla.partyShort].count++;
     });
 
-    const topPartiesFallback = Object.entries(partyCountsFallback)
+    const topParties = Object.entries(partyCounts)
       .map(([party, data]) => ({ party, seats: data.count, color: data.color }))
       .sort((a, b) => b.seats - a.seats);
 
     return new ImageResponse(
-      generateDistrictProfileCard(districtName, topPartiesFallback),
-      { ...OG_SIZE }
+      generateDistrictProfileCard(districtName, topParties),
+      { ...OG_SIZE, headers: OG_CACHE_HEADERS }
     );
 
   } catch (error) {
     console.error('Error generating District OG image:', error);
-    return new Response(`Failed to generate image`, { status: 500 });
+    return new Response(`Failed to generate image`, {
+      status: 500,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 }

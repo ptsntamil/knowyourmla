@@ -1,17 +1,20 @@
 "use client";
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import { TvkAnalysisData } from '@/lib/services/tvk-analysis.service';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   ScatterChart, Scatter, ZAxis
 } from 'recharts';
 
+const emptySubscribe = () => () => {};
+
 interface Props {
   data: TvkAnalysisData;
 }
 
 export default function TvkCorrelationCharts({ data }: Props) {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   
   const scatterData = useMemo(() => {
     return data.constituencies.map(c => ({
@@ -42,6 +45,24 @@ export default function TvkCorrelationCharts({ data }: Props) {
         growth: c.vote_growth_percentage
       }));
   }, [data]);
+
+  if (!mounted) {
+    return (
+      <div className="space-y-16">
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+          <div className="h-96 w-full bg-slate-50 animate-pulse rounded-lg" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div className="h-96 w-full bg-slate-50 animate-pulse rounded-lg" />
+          </div>
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div className="h-96 w-full bg-slate-50 animate-pulse rounded-lg" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-16">

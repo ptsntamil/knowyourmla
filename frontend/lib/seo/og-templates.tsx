@@ -1,5 +1,71 @@
+import fs from "fs/promises";
+import path from "path";
 import { PersonDetail, ElectionHistoryRecord } from "@/types/models";
 import { normalizeEducation } from "@/lib/utils/profile-normalizers";
+
+const MAX_OG_IMAGE_BYTES = 1024 * 1024; // 1 MB safety cap
+
+const MIME_BY_EXT: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+/**
+ * Resolves a candidate image URL for Satori (ImageResponse), which cannot load
+ * relative paths and would throw during streaming if an external URL 404s.
+ * Local `/public` files are read from disk and remote `http(s)` URLs (e.g.
+ * Cloudinary) are pre-fetched with a short timeout; any missing, oversized,
+ * or failing image returns null so the template falls back to initials.
+ */
+export async function resolveOgImageSrc(imageUrl?: string | null): Promise<string | null> {
+  if (!imageUrl || typeof imageUrl !== "string") return null;
+  const trimmed = imageUrl.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith("data:")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    try {
+      const res = await fetch(trimmed, { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) return null;
+      const contentType = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (!contentType.startsWith("image/")) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > MAX_OG_IMAGE_BYTES) return null;
+      return `data:${contentType};base64,${buf.toString("base64")}`;
+    } catch {
+      return null;
+    }
+  }
+
+  if (!trimmed.startsWith("/")) return null;
+
+  try {
+    const publicDir = path.resolve(process.cwd(), "public");
+    const cleanRel = trimmed.split("?")[0].replace(/^\/+/, "");
+    const filePath = path.resolve(publicDir, cleanRel);
+
+    if (!filePath.startsWith(publicDir + path.sep)) return null;
+
+    const ext = path.extname(filePath).toLowerCase();
+    const mime = MIME_BY_EXT[ext];
+    if (!mime) return null;
+
+    const buffer = await fs.readFile(filePath);
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_OG_IMAGE_BYTES) {
+      return null;
+    }
+
+    return `data:${mime};base64,${buffer.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
 
 export interface OGTemplateProps {
   person: PersonDetail;

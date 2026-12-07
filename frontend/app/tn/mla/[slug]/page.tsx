@@ -16,9 +16,15 @@ import { AttendanceWidget, QuestionsWidget } from "@/components/MetricWidgets";
 import IncomeDetailsTable from "@/components/IncomeDetailsTable";
 import ElectionExpensesWidget from "@/components/ElectionExpensesWidget";
 import { LATEST_ELECTION_YEAR, LAST_COMPLETED_ELECTION_YEAR } from "@/lib/constants/elections";
+import { getCurrentMLAStaticParams } from "@/lib/seo/static-params";
 
 
-export const revalidate = 86400;
+export const revalidate = 604800;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return getCurrentMLAStaticParams();
+}
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -158,6 +164,7 @@ export default async function MLAProfilePage({ params }: PageProps) {
         <div className="w-full">
           <MLAHeader
             person={profile.person}
+            slug={slug}
             latestHistory={latestElection}
             criminalCases={criminalCases}
             totalAssets={totalAssetsStr}

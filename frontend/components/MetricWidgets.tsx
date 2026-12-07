@@ -1,9 +1,14 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import Badge from "@/components/ui/Badge";
 
+const emptySubscribe = () => () => {};
+
 export function AttendanceWidget() {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
   const data = [{ name: "Attendance", value: 90 }, { name: "Remaining", value: 10 }];
   const COLORS = ["#164C45", "#E5E7EB"];
 
@@ -14,23 +19,25 @@ export function AttendanceWidget() {
         <Badge variant="slate" size="xs">Coming Soon</Badge>
       </div>
       <div className="h-40 w-40 relative">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              cx="50%"
-              cy="50%"
-              innerRadius={50}
-              outerRadius={70}
-              paddingAngle={5}
-              dataKey="value"
-            >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
+        {mounted && (
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={data}
+                cx="50%"
+                cy="50%"
+                innerRadius={50}
+                outerRadius={70}
+                paddingAngle={5}
+                dataKey="value"
+              >
+                {data.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+        )}
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="text-3xl font-black text-brand-dark">90%</span>
         </div>

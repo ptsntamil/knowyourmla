@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { generateXml } from '@/lib/sitemap-utils';
 import { ExpenditureService } from '@/lib/services/expenditure-service';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 86400;
 
 export async function GET() {
   const domain = process.env.NEXT_PUBLIC_BASE_URL || 'https://knowyourmla.info';

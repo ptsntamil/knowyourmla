@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { fetchConstituencyWinners } from "@/services/api";
@@ -11,11 +12,19 @@ import PartyBadge from "@/components/ui/PartyBadge";
 import { getConstituencyPreElectionOverlayData } from "@/lib/elections/preElectionDashboard/getConstituencyPreElectionOverlayData";
 import ConstituencyPreElectionOverlay from "@/components/election/dashboard/ConstituencyPreElectionOverlay";
 import ShareButton from "@/components/ShareButton";
-import { LAST_COMPLETED_ELECTION_YEAR, PREVIOUS_ELECTION_YEAR, formatHistoryTerm } from "@/lib/constants/elections";
+import { LAST_COMPLETED_ELECTION_YEAR, formatHistoryTerm } from "@/lib/constants/elections";
 import { ElectionRepository } from "@/lib/repositories/election.repository";
 import { ELECTION_YEAR_CURRENT } from "@/lib/elections/preElectionDashboard/dashboard.constants";
+import { PollingStationService } from "@/lib/services/polling-station.service";
+import ConstituencyPollingStationSection from "@/components/constituency/ConstituencyPollingStationSection";
+import { getConstituencyStaticParams } from "@/lib/seo/static-params";
 
-export const revalidate = 86400;
+export const revalidate = 604800;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return getConstituencyStaticParams();
+}
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -91,13 +100,19 @@ export default async function ConstituencyPage({ params }: PageProps) {
     ? targetConstituencies.some(c => c.toLowerCase() === slug.toLowerCase()) 
     : process.env.NEXT_PUBLIC_ENABLE_2026_PRE_ELECTION === "true";
 
-  const [data, overlayData] = await Promise.all([
+  const pollingService = new PollingStationService();
+  const [data, overlayData, pollingKpis] = await Promise.all([
     fetchConstituencyWinners(constituencyId),
-    showPreElection ? getConstituencyPreElectionOverlayData(slug) : Promise.resolve(null)
+    showPreElection ? getConstituencyPreElectionOverlayData(slug) : Promise.resolve(null),
+    pollingService.getConstituencySummary(slug),
   ]);
 
+  if (!data || (!data.history?.length && !data.district_name && !overlayData)) {
+    notFound();
+  }
+
   const currentWinner = data.history[0]; // Assuming sorted descending by year
-  const latestVoterTurnout = data.stats?.find((stat: any) => parseFloat(stat.poll_percentage) > 0);
+  const latestVoterTurnout = data.stats?.find((stat: { poll_percentage: string | number }) => parseFloat(String(stat.poll_percentage)) > 0);
 
   const standardFaqs = [
     {
@@ -244,7 +259,7 @@ export default async function ConstituencyPage({ params }: PageProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
-                      {data.stats.map((stat: any, i: number) => (
+                      {data.stats.map((stat, i) => (
                         <tr key={i} className="hover:bg-slate-50 transition-colors">
                           <td className="px-10 py-8 font-black text-brand-dark">{stat.year}</td>
                           <td className="px-10 py-8 font-black text-slate-600" suppressHydrationWarning>{stat.total_electors.toLocaleString()}</td>
@@ -348,7 +363,7 @@ export default async function ConstituencyPage({ params }: PageProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {data.history.map((record: any, i: number) => (
+                  {data.history.map((record, i) => (
                     <tr key={i} className="hover:bg-slate-50 transition-colors">
                       <td className="px-10 py-8 font-black text-brand-dark">
                         {formatHistoryTerm(record.year, i > 0 ? data.history[i - 1].year : undefined)}
@@ -369,7 +384,7 @@ export default async function ConstituencyPage({ params }: PageProps) {
                       </td>
                       <td className="px-10 py-8">
                         <PartyBadge
-                          party={record.party.short_name || record.party.name}
+                          party={record.party.short_name || record.party.name || "IND"}
                           logoUrl={record.party.logo_url}
                           colorBg={record.party.color_bg || 'rgba(15, 23, 42, 0.05)'}
                           colorText={record.party.color_text || '#0F172A'}
@@ -392,6 +407,14 @@ export default async function ConstituencyPage({ params }: PageProps) {
             </div>
           </div>
         </section>
+
+        {pollingKpis && pollingKpis.totalPollingStations > 0 && (
+          <ConstituencyPollingStationSection
+            slug={slug}
+            constituencyName={constituencyName}
+            kpis={pollingKpis}
+          />
+        )}
 
 
         <div className="bg-brand-dark rounded-[3rem] p-10 mt-20 mb-20 relative overflow-hidden group shadow-2xl shadow-brand-dark/20 text-center sm:text-left">

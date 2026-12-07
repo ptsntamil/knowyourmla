@@ -8,6 +8,7 @@ import CandidateRankingTable from "@/components/election/CandidateRankingTable";
 import ResultSummaryEditorial from "@/components/election/ResultSummaryEditorial";
 import FAQSection from "@/components/seo/FAQSection";
 import ShareButton from "@/components/ShareButton";
+import { getConstituencyCurrentYearStaticParams } from "@/lib/seo/static-params";
 
 interface PageProps {
   params: Promise<{
@@ -16,7 +17,12 @@ interface PageProps {
   }>;
 }
 
-export const revalidate = 86400;
+export const revalidate = 604800;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return getConstituencyCurrentYearStaticParams();
+}
 
 const service = new ElectionAnalyticsService();
 

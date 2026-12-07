@@ -22,7 +22,7 @@ Example:
 START_PS = 1
 END_PS = 75
 
-Return ONLY polling stations within this range.
+Note: `START_PS`, `END_PS`, and `TOTAL_STATIONS` refer to the sequential row / `Sl. No.` range (`1` to `TOTAL_STATIONS`). Because some stations are split into auxiliary booths (e.g., `1`, `1A`, `1B` or `7 M`, `7 A(W)`), `ps_no` may be lower than `sl_no`. Always return all rows whose `sl_no` falls within `START_PS` to `END_PS`.
 
 ---
 
@@ -50,20 +50,48 @@ Return ONLY polling stations within this range.
 * valid vote totals
 * candidate alignment
 
-11. Extract `polling_station_summary` directly from the "Total Votes Polled" row or "Total" column in the Form-20 table (typically labeled "Total No. of Votes Polled", "Total Votes Polled", "Total", or the Tamil equivalent). This represents the grand aggregate sum of both EVM and postal votes.
-12. Extract or calculate `evm_totals` from the "Total" row of the EVM voting section (before postal ballots are added) to represent the sum of all EVM votes.
-13. Use the `Postal Ballot Votes` row to extract Postal votes.
-14. IDENTIFYING POLLING STATIONS (`ps`, `ps_name`, and `electors` fields):
-    * EXCLUDE the "SL. NO." (Serial Number) column completely. Do not use it for anything.
-    * Use ONLY the "Polling Station No." column for the `ps` value.
-    * Extract the name of the Polling Station (e.g. "Panchayat Union Primary School...", in English or Tamil, whatever is present in the table header or row) and put it in `ps_name`. Reconstruct it if it spans multiple lines.
-    * Extract the "Total Electors" value for each polling station (the number of registered voters at that specific station, listed in the column labeled "Total Electors" / "srotcelE latoT" or similar) and put it in `electors`. This is NOT the total votes cast — it is the REGISTERED ELECTORS count. If not available, omit the field.
+11. Extract `polling_station_summary` directly from the **"Total No. of Votes recorded at Polling Stations"** row in the Form-20 table (EVM-only totals across polling stations, before postal ballots are added).
+12. Extract `postal` directly from the **"No. of votes Recorded on Postal Ballot Papers"** row in the Form-20 table.
+13. Extract `total_votes` directly from the **"Total Votes Polled"** row in the Form-20 table (the grand total of polling station EVM votes + postal ballot votes). Do NOT confuse `"Total No. of Votes recorded at Polling Stations"` (`polling_station_summary`) with `"Total Votes Polled"` (`total_votes`).
+14. IDENTIFYING TABLE COLUMNS AND POLLING STATIONS (`sl_no`, `ps_no`, `ps_name`, and `electors` fields):
+    * DECIDE COLUMN MAPPING DYNAMICALLY BASED ON TABLE HEADERS:
+      - Form-20 PDF layouts can differ between constituencies and election years. Do NOT assume a fixed column order.
+      - Inspect the table column headers on each page (in English, Tamil, or bilingual) to identify each column's role.
+      - Identify the column labeled "Polling Station No." (or "வாக்குச்சாவடி எண்", "Polling Station", "PS No", "Station No."). The values in THIS column MUST be used for `ps_no` (e.g. 1, 2, "7 M", "7 AW", ..., 330).
+      - If there is a distinct column labeled "Sl. No." (or "S.No.", "வரிசை எண்", "Sl No", "Serial Number"), extract its value into `sl_no`.
+      - If the table does NOT contain a separate "Sl. No." column and begins directly with "Polling Station No.", set `sl_no` to the sequential row index or match `ps_no`.
+    * CRITICAL - NEVER CONFUSE "SL. NO." WITH "POLLING STATION NO.":
+      - `ps_no` MUST ALWAYS come from the column headed by "Polling Station No." / "வாக்குச்சாவடி எண்", NEVER from the "Sl. No." / "வரிசை எண்" column!
+      - Example: In Form-20 tables with both columns, if a row shows 405 under "Sl. No." and 330 under "Polling Station No.", then `sl_no` is 405 and `ps_no` is 330. Setting `"ps_no": 405` is FATALLY WRONG because 405 is merely the table row serial number.
+      - If auxiliary/split booths exist (e.g. 7 M and 7 A(W)), preserve the suffix in `ps_no` (e.g. `"7 M"`, `"7 AW"`).
+    * STRICT ANTI-HALLUCINATION FOR `ps_name` AND `electors`:
+      - ONLY include `ps_name` if there is an explicit "Polling Station Name" / "Name of Polling Station" column or building name text printed in THIS Form-20 PDF. NEVER invent, guess, or fabricate school/building names (e.g. "GOVT. HIGH SCHOOL...")!
+      - ONLY include `electors` if there is an explicit "Total Electors" / "வாக்காளர்கள்" (registered voters) column printed in THIS Form-20 PDF. NEVER guess `electors` or copy `total` votes into `electors`!
+      - Most Form-20 PDFs only have `Sl. No.`, `Polling Station No.`, candidate votes, and totals — in that case, you MUST OMIT `ps_name` and `electors` completely (do NOT include them).
 15. IDENTIFYING CANDIDATE VOTES:
-    * EXTREMELY IMPORTANT: DO NOT extract "SL. NO.", "Polling Station No.", or "Total Electors" as candidate votes!
-    * Candidate votes start AFTER the polling station and electors columns.
-    * Ensure Candidate 1's votes are extracted from the first actual candidate column, NOT from the serial number, polling station number, or electors columns.
+    * Identify candidate columns by inspecting the header rows containing candidate names and party affiliations.
+    * Candidate votes start AFTER the station identification columns (and after electors/ps_name if present).
+    * Ensure Candidate 1's votes are extracted from the column headed by the first contesting candidate, NOT from "Sl. No.", "Polling Station No.", or "Total Electors".
     * If TOTAL CANDIDATES is specified (e.g. {{CANDIDATES_COUNT}}), extract EXACTLY candidates 1 through {{CANDIDATES_COUNT}}. Do NOT skip candidate columns or combine candidate columns.
-    * Any columns following candidate {{CANDIDATES_COUNT}} are non-candidate columns (Total Valid Votes, NOTA, Rejected, Total). Do NOT include them as candidate keys in the candidate dictionary or "v" vote map.
+    * Any columns following candidate {{CANDIDATES_COUNT}} are non-candidate columns (Total Valid Votes, Rejected Votes, NOTA, Total). Do NOT include them as candidate keys in the candidate dictionary or "v" vote map.
+16. IDENTIFYING TRAILING SUMMARY COLUMNS (`valid`, `rej`, `nota`, `total`, `tendered`):
+    * DECIDE COLUMN MAPPING DYNAMICALLY BY HEADER — ORDER AND WORDING VARY ACROSS PDFs:
+      - Different Form-20 PDFs use different column orders and header wording (English, Tamil, bilingual, or vertical/rotated text). NEVER assume a fixed column order.
+      - CRITICAL — `nota` ("NONE OF THE ABOVE" / "Votes for 'NOTA' option") CAN APPEAR IN TWO DIFFERENT PLACES:
+        1. **Inside the candidate block (before `Total Valid Votes`)**: Many Form-20 PDFs place `"NONE OF THE ABOVE"` / `"NOTA"` immediately after the last candidate (Candidate `{{CANDIDATES_COUNT}}`) under `"No. of valid votes cast in favour of"` and BEFORE `"Total of valid votes"`. Do NOT treat this column as an extra candidate and NEVER merge it into the last candidate's vote count!
+        2. **After `Total Valid Votes` / `Rejected Votes`**: Other Form-20 PDFs place `"Votes for 'NOTA' option"` / `"NOTA"` after `"Total of valid votes"` and `"No. of rejected votes"`.
+        * Always inspect every column header (including vertical/rotated headers) to locate `"NONE OF THE ABOVE"` / `"NOTA"` in whichever position it appears, and extract it into `"nota"`.
+      - Inspect the actual column headers at the right end of the table on each page and match each column by meaning:
+        * `valid`: e.g. "Total Valid Votes", "Total of Valid Votes", "Valid Votes", "செல்லுபடியாகும் மொத்த வாக்குகள்".
+        * `rej`: e.g. "No. of Rejected Votes", "Rejected Votes", "Rejected", "செல்லாத வாக்குகள்".
+        * `nota`: e.g. "Votes for 'NOTA' option", "NOTA", "None of the Above", "நோட்டா".
+        * `total`: e.g. "Total Votes", "Total", "Total No. of Votes", "மொத்த வாக்குகள்".
+        * `tendered` (if present): e.g. "No. of Tendered Votes", "Tendered Votes", "Tendered".
+      - NEVER recalculate or overwrite `total` by adding `nota` if the PDF does not add it:
+        * In some Form-20 PDFs, `Total Valid Votes` (`valid`) excludes NOTA (`valid = sum(v)` and `total = valid + rej + nota`).
+        * In other Form-20 PDFs, `Total Valid Votes` (`valid`) ALREADY includes NOTA (`valid = sum(v) + nota` and `total = valid + rej`, so `valid == total` when `rej == 0`).
+        * Always extract the exact numbers printed in each column of the PDF without forcing `valid + rej + nota == total`.
+      - Sanity check for `rej` vs `nota`: on EVM polling station rows, `rej` is almost always `0` while `nota` varies per station — if `rej` is non-zero across rows and `nota` is `0`, re-verify the column headers so `rej` and `nota` are never swapped.
 ---
 
 ## MANDATORY VALIDATION
@@ -134,9 +162,8 @@ If range is 1–75:
   },
   "stations": [
     {
-      "ps": 1,
-      "ps_name": "Panchayat Union Primary School , Koochur - 635 203, South Facing Terraced Building West Side",
-      "electors": 1080,
+      "sl_no": 1,
+      "ps_no": 1,
       "v": {
         "1": 380,
         "2": 1,
@@ -145,8 +172,8 @@ If range is 1–75:
         "5": 191
       },
       "valid": 826,
-      "nota": 17,
       "rej": 0,
+      "nota": 17,
       "total": 843,
       "tendered": 0
     }
@@ -164,16 +191,21 @@ If range is 1–75:
     "valid": 237,
     "total": 240
   },
-  "evm_totals": {
+  "polling_station_summary": {
     "v": {
       "1": 98109,
       "2": 2130,
       "3": 12440,
       "4": 54269,
       "5": 65172
-    }
+    },
+    "valid": 204000,
+    "rej": 0,
+    "nota": 725,
+    "total": 204725,
+    "tendered": 0
   },
-  "polling_station_summary": {
+  "total_votes": {
     "v": {
       "1": 98234,
       "2": 2134,
@@ -181,17 +213,10 @@ If range is 1–75:
       "4": 54321,
       "5": 65211
     },
-    "party_votes": {
-      "dmk": 98234,
-      "bsp": 2134,
-      "ntk": 12455,
-      "bjp": 54321,
-      "tvk": 65211
-    },
     "valid": 206046,
-    "rej": 0,
+    "rejected": 159,
     "nota": 738,
-    "total": 206784,
+    "total": 206943,
     "tendered": 0
   },
   "validation": {

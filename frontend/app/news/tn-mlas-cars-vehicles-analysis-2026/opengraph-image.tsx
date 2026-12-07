@@ -4,6 +4,7 @@ import { OG_SIZE } from '@/lib/seo/og-templates';
 export const alt = 'Tamil Nadu MLAs and Their Cars: An Analysis of Election Affidavits';
 export const size = OG_SIZE;
 export const contentType = 'image/png';
+export const revalidate = 604800;
 
 export default async function Image() {
   return new ImageResponse(

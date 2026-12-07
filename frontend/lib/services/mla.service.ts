@@ -466,7 +466,7 @@ export class MLAService {
         return { person: personDetail, history, analytics };
       },
       ["mla-profile", identifier],
-      { revalidate: 86400, tags: [`mla-profile-${identifier}`] }
+      { revalidate: 604800, tags: ["all-mla", `mla:${identifier.toLowerCase()}`, `mla-profile-${identifier}`] }
     )(identifier);
   }
 
@@ -552,7 +552,7 @@ export class MLAService {
         return { mlas: mlaList, total: mlaList.length };
       },
       ["current-mlas", year.toString()],
-      { revalidate: 86400, tags: [`mlas-list-${year}`] }
+      { revalidate: 604800, tags: ["all-mla", `election:${year}`, `mlas-list-${year}`] }
     )(year);
   }
 
@@ -628,7 +628,7 @@ export class MLAService {
         return { mlas: mlaList, total: mlaList.length };
       },
       ["mla-vehicles", year.toString()],
-      { revalidate: 86400, tags: [`mla-vehicles-${year}`] }
+      { revalidate: 604800, tags: ["all-mla", `election:${year}`, `mla-vehicles-${year}`] }
     )(year);
   }
 }
