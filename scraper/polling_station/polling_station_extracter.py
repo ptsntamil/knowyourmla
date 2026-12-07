@@ -20,8 +20,8 @@ ASSETS_DIR = "/Users/ideas2it/Projects/personal/knowyourmla/scraper/assets/2021/
 PDF_DIR = os.path.join(ASSETS_DIR, "pdf")
 PROMPT_FILE = "/Users/ideas2it/Projects/personal/knowyourmla/scraper/assets/polling_extraction_prompt.txt"
 DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
-FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"]
-RERUN_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-flash-latest", "gemini-pro-latest"]
+FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
+RERUN_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-pro-latest"]
 
 MODEL_ALIASES = {
     "latest": "gemini-3.8-flash",
@@ -956,6 +956,19 @@ def confirm_counts_with_user(
     return candidates_count, station_count
 
 
+def _print_alert_banner(title: str, detail: str = "") -> None:
+    """Prints a high-visibility colored banner for critical warnings/errors."""
+    red_bold = "\033[1;91m"
+    yellow_bold = "\033[1;93m"
+    reset = "\033[0m"
+    border = "=" * 62
+    print(f"\n{red_bold}{border}")
+    print(f"  [ALERT] {title}")
+    if detail:
+        print(f"  {yellow_bold}{detail}{red_bold}")
+    print(f"{border}{reset}\n")
+
+
 def _try_extract_chunk(
     chat: Any,
     file_upload: Any,
@@ -1013,7 +1026,10 @@ def _try_extract_chunk(
         except Exception as exc:
             msg = str(exc)
             if "RESOURCE_EXHAUSTED" in msg or "429" in msg:
-                print(f"[!] Key {key_index} exhausted.")
+                _print_alert_banner(
+                    f"API KEY {key_index} EXHAUSTED (429 / RESOURCE_EXHAUSTED)",
+                    "Quota limit reached. Rotating to next key or stopping...",
+                )
                 return None, True
             if _is_retryable_model_error(msg) and idx + 1 < len(models_to_try):
                 next_model = models_to_try[idx + 1]
@@ -1392,7 +1408,10 @@ def _handle_exhausted_key(
     """
     next_idx = key_idx + 1
     if next_idx >= len(keys):
-        print("[!] All API keys exhausted. Saving current progress and stopping.")
+        _print_alert_banner(
+            "ALL API KEYS EXHAUSTED — STOPPING",
+            "Saving current progress. Update GOOGLE_GEMINI_API_KEY or wait for quota reset.",
+        )
         return next_idx, None, None, None
     client, file_upload, chat = _init_gemini_chat(keys, next_idx, pdf_path, model=model)
     return next_idx, client, file_upload, chat

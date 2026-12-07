@@ -677,7 +677,7 @@ def test_get_candidate_models():
     candidates = _get_candidate_models(mock_chat)
     assert candidates[0] == "gemini-3.8-flash"
     assert "gemini-3.1-flash-lite" in candidates
-    assert "gemini-2.5-flash-lite" in candidates
+    assert "gemini-3.5-flash-lite" in candidates
     assert len(candidates) == len(set(candidates))
 
 

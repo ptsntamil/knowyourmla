@@ -1,5 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { ElectionAnalyticsService, ConstituencyPollingData, PollingStationAnalysis, PollingStationCandidateResult } from "./election-analytics.service";
+import {
+  CompactConstituencyPollingData,
+  compactPollingData,
+  expandPollingData,
+} from "./shared/polling-payload";
 import { PollingStationRepository, PollingStationMaster } from "../repositories/polling-station.repository";
 import { PollingResultRepository } from "../repositories/polling-result.repository";
 import { ConstituencyRepository } from "../repositories/constituency.repository";
@@ -488,8 +493,10 @@ export class PollingStationService {
     const cid = `CONSTITUENCY#${slug}`;
     const fallbackAcNo = getAcNoFromSlug(slug);
 
-    return runWithCache(
-      async (): Promise<MultiElectionConstituencyData | null> => {
+    const cached = await runWithCache(
+      async (): Promise<(Omit<MultiElectionConstituencyData, "currentElectionData"> & {
+        compactCurrentElectionData: CompactConstituencyPollingData;
+      }) | null> => {
         try {
           let constituencyMeta: ConstituencyMetaLookup | null = null;
           let winnerHistory: WinnerHistoryLookup[] = [];
@@ -563,16 +570,16 @@ export class PollingStationService {
             ? year
             : availableElectionYears[0];
 
-          // 2. Fetch Form 20 booth results for selected year
-          let currentElectionData: ConstituencyPollingData | null = null;
+          // 2. Fetch compact Form 20 booth results for selected year (keeps cache < 2MB)
+          let compactCurrentElectionData: CompactConstituencyPollingData | null = null;
           try {
-            currentElectionData = await this.analyticsService.getPollingStationResults(cid, selectedYear);
+            compactCurrentElectionData = await this.analyticsService.getCompactPollingStationResults(cid, selectedYear);
           } catch {
-            currentElectionData = null;
+            compactCurrentElectionData = null;
           }
 
           // If no booth results exist for selectedYear, create structured fallback from master bundle and meta
-          if (!currentElectionData) {
+          if (!compactCurrentElectionData) {
             const stats = constituencyMeta?.statistics?.[String(selectedYear)];
             const electors = stats?.total_electors ? Number(stats.total_electors) : null;
             const votes = stats?.total_votes_polled ? Number(stats.total_votes_polled) : null;
@@ -600,7 +607,7 @@ export class PollingStationService {
               stationDetail: st,
             })) || [];
 
-            currentElectionData = {
+            compactCurrentElectionData = compactPollingData({
               constituencyId: cid,
               constituencyName: constituencyMeta?.name || bundle?.meta?.ac_name || slug.toUpperCase().replace(/-/g, " "),
               districtName: constituencyMeta?.district_name || bundle?.meta?.pc_name || "Tamil Nadu",
@@ -618,7 +625,7 @@ export class PollingStationService {
               pollingStations: stations,
               lookups: bundle?.lookups,
               meta: bundle?.meta,
-            };
+            });
           }
 
           // 3. Assemble HistoricalElectionSummary for all available years
@@ -653,7 +660,7 @@ export class PollingStationService {
             const margin = winnerRecord?.winning_margin != null ? Number(winnerRecord.winning_margin) : null;
             const marginPct = winnerRecord?.margin_percentage != null ? Number(winnerRecord.margin_percentage) : null;
 
-            const hasBoothResults = (yr === selectedYear && currentElectionData?.pollingStations.some((st) => st.totalVotes > 0)) || false;
+            const hasBoothResults = (yr === selectedYear && compactCurrentElectionData.pollingStations.some((st) => st.totalVotes > 0)) || false;
 
             return {
               year: yr,
@@ -670,12 +677,12 @@ export class PollingStationService {
               partyColorBorder: partyInfo?.color_border,
               partyLogoUrl: getPartyLogo(partyShort) || partyInfo?.logo_url,
               hasBoothResults,
-              totalPollingStations: bundle?.meta?.total_stations || bundle?.stations?.length || currentElectionData.totalPollingStations || 0,
+              totalPollingStations: bundle?.meta?.total_stations || bundle?.stations?.length || compactCurrentElectionData.totalPollingStations || 0,
             };
           });
 
           const constName = constituencyMeta?.name || bundle?.meta?.ac_name || slug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-          const districtName = currentElectionData.districtName || constituencyMeta?.district_name || bundle?.meta?.pc_name || "Tamil Nadu";
+          const districtName = compactCurrentElectionData.districtName || constituencyMeta?.district_name || bundle?.meta?.pc_name || "Tamil Nadu";
           const acNo = (bundle?.meta?.ac_no && bundle.meta.ac_no <= 234 ? bundle.meta.ac_no : null) || constituencyMeta?.ac_no || fallbackAcNo || 0;
 
           return {
@@ -691,19 +698,29 @@ export class PollingStationService {
               ac_name: constName,
               pc_name: bundle?.meta?.pc_name,
               pc_category: bundle?.meta?.pc_category,
-              total_stations: bundle?.meta?.total_stations || currentElectionData.totalPollingStations,
+              total_stations: bundle?.meta?.total_stations || compactCurrentElectionData.totalPollingStations,
             },
             historicalElections,
-            currentElectionData,
+            compactCurrentElectionData,
           };
         } catch (err) {
           console.error(`[PollingStationService] Failed to load multi-election data for ${slug}:`, err);
           return null;
         }
       },
-      ["constituency-multi-election", slug, String(year || "default")],
-      { revalidate: 86400, tags: ["polling-multi-election", `polling-multi-${slug}`] }
+      ["constituency-multi-election-v2", slug, String(year || "default")],
+      {
+        revalidate: 604800,
+        tags: ["polling-multi-election", `polling-multi-${slug}`, "all-constituencies", `constituency:${slug}`],
+      }
     );
+
+    if (!cached) return null;
+    const { compactCurrentElectionData, ...rest } = cached;
+    return {
+      ...rest,
+      currentElectionData: expandPollingData(compactCurrentElectionData),
+    };
   }
 
   private async loadOfflineCandidates(
@@ -1021,7 +1038,7 @@ export class PollingStationService {
         };
       },
       ["station-detail", slug, cleanPsNo, String(year)],
-      { revalidate: 86400, tags: ["polling-station", `polling-station-${slug}`, `polling-station-${slug}-${cleanPsNo}`] }
+      { revalidate: 604800, tags: ["polling-station", `polling-station-${slug}`, `polling-station-${slug}-${cleanPsNo}`, `constituency:${slug}`] }
     );
   }
 }
