@@ -127,3 +127,54 @@ To avoid vertical spacing breakage between the navbar, hero, and main content:
     - `ConstituencyPreview`: Featured seats/districts.
 6.  **Candidate Directory**: Filterable list with **numbered pagination** (50 items/page).
 7.  **Antigravity Branding:** Mandatory footer block.
+
+## 9. Polling Station Directory Blueprint (`/tn/booths`)
+**Purpose:** Statewide directory and electoral footprint across all 74,893 designated booths and 234 ACs.
+
+### Required Structure:
+1.  **Metadata:** `generateMetadata` with canonical `https://knowyourmla.info/tn/booths`.
+2.  **BreadcrumbSchema:** (Home > TN > Polling Stations).
+3.  **Hero Header:** `TAMIL NADU POLLING STATION INTELLIGENCE` with gold glow and status pills.
+4.  **Statewide KPI Strip:** Total ACs (234), Total Booths (74,893), Electors (~5.73 Cr), Votes Polled (~4.88 Cr), Turnout (85.17%), Form 20 Status.
+5.  **Statewide Insights:** High turnout agrarian districts, infrastructure scale, and urban vs rural dynamics.
+6.  **ConstituencyDirectoryTable:** Client-side searchable, filterable (District, Category), sortable directory linking to `/tn/booths/[slug]` and `/tn/constituency/[slug]`.
+7.  **Data Integrity Standards:** Explaining ECI demarcations, Rule 56C Form 20 verification, and prohibition of aggregate inference.
+8.  **FAQSection:** 5 statewide infrastructure FAQs with JSON-LD schema.
+
+## 10. Constituency Booth Dashboard Blueprint (`/tn/booths/[constituency-slug]`)
+**Purpose:** Granular booth roster, ECI demarcations, and voting analytics for a specific constituency.
+
+### Required Structure:
+1.  **Metadata:** Context-aware title, description, and canonical.
+2.  **BreadcrumbSchema:** (Home > TN > Polling Stations > [Constituency Name]).
+3.  **Hero Header:** AC Number, PC Name, and Category badge with back link.
+4.  **KPI Cards:** Total Polling Stations, Total Electors (verified), Total Votes Polled (verified), Overall Turnout (verified).
+5.  **Advisory Notice:** Explaining ECI demarcation rationalization and cross-election concordance limits.
+6.  **PollingStationInsights:** Evidence-based insights (strongholds, turnout highlights).
+7.  **ClientPollingView & PollingStationTable:** Searchable booth directory linking to individual booth pages (`station-[number]`).
+8.  **PollingStationFAQ:** Constituency-specific FAQ section with JSON-LD schema.
+
+## 11. Individual Polling Station Intelligence Blueprint (`/tn/booths/[constituency-slug]/[station-slug]`)
+**Purpose:** Granular booth-level Form 20 EVM vote tallies, verified candidate names and party affiliations, ECI facility details, and statutory revenue demarcations.
+
+### Required Structure:
+1.  **Metadata:** `generateMetadata` with query-free canonical `https://knowyourmla.info/tn/booths/[slug]/station-[number]`, context-aware title, description, and OpenGraph tags.
+2.  **Structured Data:** `BreadcrumbSchema` (Home > TN > Polling Stations > Constituency > Booth N), `WebPage` schema, and `Dataset` schema (Form 20 EVM result data).
+3.  **Hero Header:** Prominent heading (`POLLING STATION N – [Building Name]`), AC number, PC name, category badge, postal PIN, and back link to `/tn/booths/[slug]`.
+4.  **Horizontal Election Selector:** Year switcher (e.g. 2026, 2021, 2016, 2011) highlighting active election cycle with `?year=[year]`.
+5.  **Statutory Demarcation Notice:** Periodic ECI booth rationalisation and concordance advisory box.
+6.  **KPI Metrics Strip:** Total Votes Polled, Valid Votes, Voter Turnout (or `"Not available"` if electors missing; never `"Awaited"`), Winning Margin (votes & %), NOTA Votes.
+7.  **Candidate Results Breakdown Table:**
+    - Verified candidate full names (Priority: Candidate Master relationship → Election-specific mapping → `"Candidate name unavailable"` fallback; zero internal ID leaks).
+    - Political party with badge and logo.
+    - Votes received.
+    - Vote share percentage `(Candidate Votes / Valid Votes) * 100` with visual progress bar.
+    - Booth Winner badge (`bg-brand-green`) and Runner-up badge (`bg-amber-100`).
+    - Candidate profile links to `/tn/mla/[personId]` when available.
+    - Separate NOTA row.
+    - **Prohibition:** No invalid contribution column.
+8.  **Facility Details & Demarcations:**
+    - Building category, location, postal pincode, facing, wing/portion, room designation.
+    - Electoral areas served: revenue village badges, ward numbers, locality/streets, door ranges.
+9.  **Data Sources & Calculation Methodology:** Transparent section detailing ECI Demarcation Handbooks, Rule 56C Form 20 Final Result Sheets, mathematical formulas, and rationalisation caveats.
+10. **Strict Adjacent Navigation:** Previous Booth, All Booths in Constituency, and Next Booth links preserving election year context.

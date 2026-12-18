@@ -264,37 +264,50 @@ export class PollingStationRepository {
         console.warn(`[PollingStationRepository] DynamoDB query failed for ${pk}:`, err);
       }
 
-      // 2. Fallback to local JSON files if DynamoDB is unavailable or empty
-      try {
-        const fs = await import("fs/promises");
-        const path = await import("path");
+      // 2. Fallback to local JSON files if DynamoDB is unavailable or empty (server-only)
+      if (typeof window === "undefined") {
+        try {
+          const fs = await import("fs/promises");
+          const path = await import("path");
 
-        const possiblePaths = [
-          path.join(process.cwd(), "data", "polling_stations", `AC${paddedAc}.json`),
-          path.join(process.cwd(), "frontend", "data", "polling_stations", `AC${paddedAc}.json`),
-          path.join(process.cwd(), "..", "scraper", "assets", "polling_stations", `AC${paddedAc}`, `AC${paddedAc}.json`),
-          path.join(process.cwd(), "scraper", "assets", "polling_stations", `AC${paddedAc}`, `AC${paddedAc}.json`),
-        ];
+          const possiblePaths = [
+            path.join(process.cwd(), "data", "polling_stations", `AC${paddedAc}.json`),
+            path.join(process.cwd(), "frontend", "data", "polling_stations", `AC${paddedAc}.json`),
+            path.join(process.cwd(), "..", "scraper", "assets", "polling_stations", `AC${paddedAc}`, `AC${paddedAc}.json`),
+            path.join(process.cwd(), "scraper", "assets", "polling_stations", `AC${paddedAc}`, `AC${paddedAc}.json`),
+            path.join(process.cwd(), "..", "scraper", "assets", "polling_stations", `AC${paddedAc}`, "07_final_stations.json"),
+            path.join(process.cwd(), "scraper", "assets", "polling_stations", `AC${paddedAc}`, "07_final_stations.json"),
+            path.join(process.cwd(), "..", "scraper", "assets", "polling_stations", `AC${paddedAc}`, "AC2026.json"),
+            path.join(process.cwd(), "scraper", "assets", "polling_stations", `AC${paddedAc}`, "AC2026.json"),
+          ];
 
-        for (const filePath of possiblePaths) {
-          try {
-            const data = await fs.readFile(filePath, "utf-8");
-            const parsed = JSON.parse(data) as PollingStationBundle;
-            if (parsed && parsed.stations && parsed.stations.length > 0) {
-              return {
-                ...parsed,
-                stations: parsed.stations.map((st: PollingStationMaster) => ({
-                  ...st,
-                  polling_station_no: st.polling_station_no || String(st.ps_no),
-                })),
-              };
+          for (const filePath of possiblePaths) {
+            try {
+              const data = await fs.readFile(filePath, "utf-8");
+              const parsed = JSON.parse(data) as PollingStationBundle;
+              if (parsed && parsed.stations && parsed.stations.length > 0) {
+                const cleanAcNo = resolvedAcNo || (parsed.meta?.ac_no && parsed.meta.ac_no <= 234 ? parsed.meta.ac_no : getAcNoFromSlug(slug)) || 0;
+                const cleanAcName = slug.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+                return {
+                  ...parsed,
+                  meta: {
+                    ...parsed.meta,
+                    ac_no: cleanAcNo,
+                    ac_name: cleanAcName,
+                  },
+                  stations: parsed.stations.map((st: PollingStationMaster) => ({
+                    ...st,
+                    polling_station_no: st.polling_station_no || String(st.ps_no),
+                  })),
+                };
+              }
+            } catch {
+              // try next path
             }
-          } catch {
-            // try next path
           }
+        } catch (fileErr) {
+          console.warn(`[PollingStationRepository] File fallback failed for AC${paddedAc}:`, fileErr);
         }
-      } catch (fileErr) {
-        console.warn(`[PollingStationRepository] File fallback failed for AC${paddedAc}:`, fileErr);
       }
     }
 
@@ -302,28 +315,51 @@ export class PollingStationRepository {
   }
 
   /**
-   * Fetches a specific polling station by constituency and booth number.
+   * Fetches a specific polling station by constituency and booth number from DynamoDB.
    */
   async getStationDetail(
     constituencySlug: string,
     psNo: string
   ): Promise<PollingStationMaster | null> {
     const slug = constituencySlug.replace(/^CONSTITUENCY#/i, "").toLowerCase();
-    const pk = `CONSTITUENCY#${slug}`;
-    const sk = `PS#${psNo}`;
+    const resolvedAcNo = getAcNoFromSlug(slug);
 
-    try {
-      const dbItem = (await this.client.get({
-        Key: { PK: pk, SK: sk },
-      })) as PollingStationMaster | null;
+    // 1. Direct GetItem using Table 11 primary key: PK = AC#TN#{ac_no:03d}, SK = PS#{ps_no:04d}
+    if (resolvedAcNo) {
+      const paddedAc = String(resolvedAcNo).padStart(3, "0");
+      const paddedPs = psNo.padStart(4, "0");
+      const pk = `AC#TN#${paddedAc}`;
+      const sk = `PS#${paddedPs}`;
 
-      if (dbItem) return dbItem;
-    } catch (error) {
-      console.warn(`Error fetching polling station ${psNo} for ${slug} from DB:`, error);
+      try {
+        const dbItem = (await this.client.get({
+          Key: { PK: pk, SK: sk },
+        })) as PollingStationMaster | null;
+
+        if (dbItem) return dbItem;
+      } catch (error) {
+        console.warn(`Error fetching polling station ${psNo} for ${slug} from DB via PK/SK:`, error);
+      }
     }
 
-    // Fallback to constituency bundle
-    const bundle = await this.getConstituencyBundle(slug);
+    // 2. Query via ConstituencyIndex GSI: constituency_id = CONSTITUENCY#{slug}, polling_station_no = psNo
+    try {
+      const gsis = (await this.client.query({
+        IndexName: "ConstituencyIndex",
+        KeyConditionExpression: "constituency_id = :cid AND polling_station_no = :ps",
+        ExpressionAttributeValues: {
+          ":cid": `CONSTITUENCY#${slug}`,
+          ":ps": psNo,
+        },
+      })) as PollingStationMaster[];
+
+      if (gsis && gsis.length > 0) return gsis[0];
+    } catch {
+      // GSI query fallback
+    }
+
+    // 3. Fallback to constituency bundle
+    const bundle = await this.getConstituencyBundle(slug, resolvedAcNo);
     if (bundle && bundle.stations) {
       const match = bundle.stations.find(
         (s) => String(s.ps_no) === psNo || s.polling_station_no === psNo

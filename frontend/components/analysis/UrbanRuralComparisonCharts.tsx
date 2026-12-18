@@ -1,17 +1,20 @@
 "use client";
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import { UrbanRuralAnalysisData, ConstituencyAnalysisResult } from '@/lib/services/analysis.service';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   ScatterChart, Scatter, ZAxis, Cell
 } from 'recharts';
 
+const emptySubscribe = () => () => {};
+
 interface Props {
   data: UrbanRuralAnalysisData;
 }
 
 export default function UrbanRuralComparisonCharts({ data }: Props) {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   
   const groupBarData = [
     {
@@ -73,6 +76,21 @@ export default function UrbanRuralComparisonCharts({ data }: Props) {
       category: c.category
     }));
   }, [data]);
+
+  if (!mounted) {
+    return (
+      <div className="space-y-16">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div className="h-80 w-full bg-slate-50 animate-pulse rounded-lg" />
+          </div>
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div className="h-80 w-full bg-slate-50 animate-pulse rounded-lg" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-16">

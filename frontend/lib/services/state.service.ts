@@ -56,19 +56,33 @@ export class StateService {
         const [districts, constituencies, winners] = await Promise.all([
           this.districtRepo.getAllDistricts(),
           this.constituencyRepo.getAllConstituencies(),
-          this.mlaRepo.getWinnersByYearRange(2021, 2031) // Expanded to include 2021 fallback
+          this.mlaRepo.getWinnersByYearRange(2021, 202699) // 2021 fallback + 2026 general + 2026 bye-elections (year codes like 202610)
         ]);
 
         const { LATEST_ELECTION_YEAR, PREVIOUS_ELECTION_YEAR } = await import("../constants/elections");
         
-        // Filter latest winners. Fallback to previous election year if latest (2026) hasn't happened or has no data yet.
-        let currentWinners = winners.filter((w: any) => parseInt(w.year) === parseInt(LATEST_ELECTION_YEAR));
-        if (!currentWinners || currentWinners.length === 0) {
-          currentWinners = winners.filter((w: any) => parseInt(w.year) === parseInt(PREVIOUS_ELECTION_YEAR));
+        // Filter latest winners including bye-elections (e.g. 202610 overrides 2026 per constituency).
+        // Fallback to previous election year if latest (2026) hasn't happened or has no data yet.
+        // A term covers its general election year (e.g. 2026) and its bye-election codes (2026xx, e.g. 202610).
+        const inTerm = (y: number, base: number) => y === base || (y >= base * 100 && y <= base * 100 + 99);
+        const latestYearNum = parseInt(LATEST_ELECTION_YEAR);
+        let termWinners = winners.filter((w: any) => inTerm(parseInt(w.year), latestYearNum));
+        if (!termWinners || termWinners.length === 0) {
+          const prevYearNum = parseInt(PREVIOUS_ELECTION_YEAR);
+          termWinners = winners.filter((w: any) => inTerm(parseInt(w.year), prevYearNum));
         }
 
-        // Exclude resigned MLAs from the current active roster
-        currentWinners = currentWinners.filter((w: any) => w.is_resigned !== true);
+        // Sort ascending so later bye-elections overwrite general elections for the same constituency
+        termWinners.sort((a: any, b: any) => parseInt(a.year || "0") - parseInt(b.year || "0"));
+        const latestByConstituency = Object.values(
+          termWinners.reduce((acc: Record<string, any>, w: any) => {
+            if (w.constituency_id) acc[w.constituency_id] = w;
+            return acc;
+          }, {})
+        );
+
+        // Exclude resigned or deceased MLAs from the current active roster
+        const currentWinners = latestByConstituency.filter((w: any) => w.is_resigned !== true && w.is_deceased !== true);
 
 
         // Fetch person details
@@ -99,7 +113,9 @@ export class StateService {
           return {
             name: person.name || w.candidate_name || "Unknown",
             age,
-            slug: (person.name || w.candidate_name || "Unknown").toLowerCase().replace(/[^a-z0-9]/g, "-"),
+            slug: w.person_id
+              ? String(w.person_id).replace(/^PERSON#/, "")
+              : (person.name || w.candidate_name || "Unknown").toLowerCase().replace(/[^a-z0-9]/g, "-"),
             constituency: constituency?.name || w.constituency_id?.replace("CONSTITUENCY#", ""),
             constituencyId: w.constituency_id,
             party: partyShort,

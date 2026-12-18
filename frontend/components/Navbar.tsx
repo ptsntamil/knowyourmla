@@ -115,6 +115,11 @@ export default function Navbar({ elections = [] }: NavbarProps) {
               Parties
             </Link>
 
+            {/* Booths Link */}
+            <Link href="/tn/booths" className={linkClasses(isActive("/tn/booths"))}>
+              Booths
+            </Link>
+
             {/* Elections Dropdown */}
             <div className="relative h-full flex items-center" ref={dropdownRef}>
               <button
@@ -235,6 +240,15 @@ export default function Navbar({ elections = [] }: NavbarProps) {
               className={`block w-full text-slate-400 hover:text-white px-5 py-4 rounded-xl transition-all text-xs font-black uppercase tracking-widest outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${isActive("/parties") ? "bg-white/5 text-brand-gold" : ""}`}
             >
               Parties
+            </Link>
+
+            {/* Booths */}
+            <Link
+              href="/tn/booths"
+              onClick={() => setIsMenuOpen(false)}
+              className={`block w-full text-slate-400 hover:text-white px-5 py-4 rounded-xl transition-all text-xs font-black uppercase tracking-widest outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${isActive("/tn/booths") ? "bg-white/5 text-brand-gold" : ""}`}
+            >
+              Booths
             </Link>
 
             {/* Elections Accordion */}

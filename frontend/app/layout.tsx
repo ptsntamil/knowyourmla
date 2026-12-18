@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import { Analytics } from "@vercel/analytics/react";
 import NoteBanner from "@/components/layout/NoteBanner";
 
+import { unstable_cache } from "next/cache";
 import { ElectionRepository } from "@/lib/repositories/election.repository";
 import WebSiteSchema from "@/components/seo/WebSiteSchema";
 
@@ -46,22 +47,26 @@ export const metadata: Metadata = {
   },
 };
 
-async function getElections() {
-  try {
-    const repo = new ElectionRepository();
-    const records = await repo.getAllElections();
-    return records
-      .filter(r => r.type === "Assembly" && r.category === "General")
-      .sort((a, b) => b.year - a.year)
-      .map(r => ({
-        year: r.year,
-        label: `${r.year} Assembly`
-      }));
-  } catch (error) {
-    console.error("Error fetching elections for navbar:", error);
-    return [];
-  }
-}
+const getElections = unstable_cache(
+  async () => {
+    try {
+      const repo = new ElectionRepository();
+      const records = await repo.getAllElections();
+      return records
+        .filter(r => r.type === "Assembly" && r.category === "General")
+        .sort((a, b) => b.year - a.year)
+        .map(r => ({
+          year: r.year,
+          label: `${r.year} Assembly`
+        }));
+    } catch (error) {
+      console.error("Error fetching elections for navbar:", error);
+      return [];
+    }
+  },
+  ["layout-navbar-elections"],
+  { revalidate: 604800, tags: ["elections"] }
+);
 
 export default async function RootLayout({
   children,
@@ -78,7 +83,7 @@ export default async function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet" />
         <link rel="preconnect" href="https://images.unsplash.com" />
       </head>
-      <body className={`bg-slate-50 dark:bg-slate-950 min-h-screen text-slate-900 dark:text-slate-100 flex flex-col`}>
+      <body suppressHydrationWarning className={`bg-slate-50 dark:bg-slate-950 min-h-screen text-slate-900 dark:text-slate-100 flex flex-col`}>
         <Navbar elections={elections} />
         <WebSiteSchema />
 

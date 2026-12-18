@@ -34,7 +34,7 @@ export async function generateMetadata({ params, searchParams }: PageProps) {
     const shortName = data.party?.short_name || partyName;
 
     const year = election && election !== 'all' ? election : null;
-    const ogImage = `/og/party/${slug.toLowerCase()}/${year || 'all'}/stats`;
+    const ogImage = data.party ? `/og/party/${slug.toLowerCase()}/${year || 'all'}/stats` : undefined;
 
     const title = year
       ? `${shortName} Election Performance ${year}: District Footprint, 2nd & 3rd Places | KnowYourMLA`

@@ -14,7 +14,13 @@ import ItemListSchema from "@/components/seo/ItemListSchema";
 import ShareButton from "@/components/ShareButton";
 import { LAST_COMPLETED_ELECTION_YEAR, PREVIOUS_ELECTION_YEAR } from "@/lib/constants/elections";
 
-export const revalidate = 86400;
+export const revalidate = 604800;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  const { getDistrictStaticParams } = await import("@/lib/seo/static-params");
+  return getDistrictStaticParams();
+}
 
 interface PageProps {
   params: Promise<{ slug: string }>;

@@ -12,6 +12,11 @@ import { normalizeTotalAssets } from "../utils/profile-normalizers";
 import { normalizeCandidateProfilePic } from "../utils/profile-pic.utils";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
+import {
+  CompactConstituencyPollingData,
+  compactPollingData,
+  expandPollingData,
+} from "./shared/polling-payload";
 
 export interface ElectionSummary {
   year: number;
@@ -217,6 +222,9 @@ export interface PollingStationCandidateResult {
   voteShare: number;
   contributionPercent: number;
   isWinner: boolean;
+  isRunnerUp?: boolean;
+  personId?: string | null;
+  profileUrl?: string | null;
   partyColorBg?: string;
   partyColorText?: string;
   partyColorBorder?: string;
@@ -306,13 +314,14 @@ export class ElectionAnalyticsService {
   async getElectionOverview(year: number): Promise<ElectionPageData | null> {
     return unstable_cache(
       async (yr: number): Promise<ElectionPageData | null> => {
-        const year = yr;
-        const [allCandidates, allParties, constituencies, districts] = await Promise.all([
-          this.mlaRepo.getAllCandidatesByYear(year),
-          this.partyRepo.getAllParties(),
-          this.constituencyRepo.getAllConstituencies(),
-          this.districtRepo.getAllDistricts()
-        ]);
+        try {
+          const year = yr;
+          const [allCandidates, allParties, constituencies, districts] = await Promise.all([
+            this.mlaRepo.getAllCandidatesByYear(year),
+            this.partyRepo.getAllParties(),
+            this.constituencyRepo.getAllConstituencies(),
+            this.districtRepo.getAllDistricts()
+          ]);
 
         if (!allCandidates || allCandidates.length === 0) return null;
 
@@ -805,9 +814,13 @@ export class ElectionAnalyticsService {
           insights,
           faq
         };
-      },
-      ["election-overview", year.toString()],
-      { revalidate: 86400, tags: [`election-overview-${year}`] }
+      } catch (err) {
+        console.warn(`[ElectionAnalyticsService] Failed to load election overview for ${yr}:`, err);
+        return null;
+      }
+    },
+    ["election-overview", year.toString()],
+      { revalidate: 604800, tags: ["elections", `election:${year}`, `election-overview-${year}`] }
     )(year);
   }
 
@@ -889,15 +902,15 @@ export class ElectionAnalyticsService {
         };
       },
       ["constituency-election-result", constituencyId, year.toString()],
-      { revalidate: 86400, tags: [`constituency-result-${constituencyId}-${year}`] }
+      { revalidate: 604800, tags: ["all-constituencies", `constituency:${constituencyId.replace(/^CONSTITUENCY#/i, "").toLowerCase()}`, `election:${year}`, `constituency-result-${constituencyId}-${year}`] }
     )(constituencyId, year);
   }
 
-  getPollingStationResults = cache(async (constituencyId: string, year: number): Promise<ConstituencyPollingData | null> => {
+  getCompactPollingStationResults = cache(async (constituencyId: string, year: number): Promise<CompactConstituencyPollingData | null> => {
     const cid = constituencyId.startsWith("CONSTITUENCY#") ? constituencyId : `CONSTITUENCY#${constituencyId}`;
 
     return unstable_cache(
-      async (cIdStr: string, yrNum: number): Promise<ConstituencyPollingData | null> => {
+      async (cIdStr: string, yrNum: number): Promise<CompactConstituencyPollingData | null> => {
         const slug = cIdStr.replace(/^CONSTITUENCY#/i, "").toLowerCase();
         const fallbackAcNo = getAcNoFromSlug(slug);
 
@@ -1108,7 +1121,7 @@ export class ElectionAnalyticsService {
             }
           });
 
-          return {
+          return compactPollingData({
             constituencyId: cIdStr.replace("CONSTITUENCY#", ""),
             constituencyName: constName,
             districtName,
@@ -1120,7 +1133,7 @@ export class ElectionAnalyticsService {
             acSummary: acSummary || undefined,
             lookups: stationBundle?.lookups,
             meta: stationBundle?.meta,
-          };
+          });
         }
 
         // Case 2: Pre-election or booth demarcation directory without Form 20 counts (e.g. 2026 ECI master list)
@@ -1176,7 +1189,7 @@ export class ElectionAnalyticsService {
             return aVal - bVal;
           });
 
-          return {
+          return compactPollingData({
             constituencyId: cIdStr.replace("CONSTITUENCY#", ""),
             constituencyName: constName,
             districtName,
@@ -1194,13 +1207,18 @@ export class ElectionAnalyticsService {
             pollingStations: analyzedStations,
             lookups: stationBundle.lookups,
             meta: stationBundle.meta,
-          };
+          });
         }
 
         return null;
       },
-      ["polling-station-results", cid, year.toString()],
-      { revalidate: 86400, tags: ["polling-results", `polling-results-${cid}-${year}`] }
+      ["polling-station-results-v2", cid, year.toString()],
+      { revalidate: 604800, tags: ["polling-results", "all-constituencies", `constituency:${cid.replace(/^CONSTITUENCY#/i, "").toLowerCase()}`, `election:${year}`, `polling-results-${cid}-${year}`] }
     )(cid, year);
+  });
+
+  getPollingStationResults = cache(async (constituencyId: string, year: number): Promise<ConstituencyPollingData | null> => {
+    const compact = await this.getCompactPollingStationResults(constituencyId, year);
+    return compact ? expandPollingData(compact) : null;
   });
 }

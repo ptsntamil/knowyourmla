@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { generateXml } from '@/lib/sitemap-utils';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 86400;
 
 export async function GET() {
   const domain = process.env.NEXT_PUBLIC_BASE_URL || 'https://knowyourmla.info';
@@ -17,6 +17,7 @@ export async function GET() {
     { url: `${domain}/news`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.9 },
     { url: `${domain}/news/tamil-nadu-mlas-100-percent-attendance-2021-2026`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
     { url: `${domain}/news/tn-mlas-cars-vehicles-analysis-2026`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${domain}/news/tn-mlas-government-car-allotment-list-2026`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
     { url: `${tnBaseUrl}/vehicles`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.9 },
     { url: `${domain}/news/did-vijay-factor-increase-voter-turnout`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
     { url: `${tnBaseUrl}/analysis/tvk-vote-share-turnout-constituency-level`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },

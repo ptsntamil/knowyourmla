@@ -9,6 +9,7 @@ import ClientPollingView from "./ClientPollingView";
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import React from 'react';
+import { getConstituencyCurrentYearStaticParams } from '@/lib/seo/static-params';
 
 interface PageProps {
   params: Promise<{
@@ -17,7 +18,12 @@ interface PageProps {
   }>;
 }
 
-export const revalidate = 86400;
+export const revalidate = 604800;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return getConstituencyCurrentYearStaticParams();
+}
 
 const service = new ElectionAnalyticsService();
 
@@ -26,7 +32,7 @@ export async function generateMetadata({ params }: PageProps) {
   const constituencyId = `CONSTITUENCY#${slug}`;
   const yearNum = parseInt(year);
 
-  const result = await service.getPollingStationResults(constituencyId, yearNum);
+  const result = await service.getCompactPollingStationResults(constituencyId, yearNum);
 
   if (!result) return buildMetadata({
     title: `${slug.toUpperCase()} Polling Station Results Not Available`,
@@ -55,7 +61,7 @@ export default async function PollingStationsPage({ params }: PageProps) {
   const yearNum = parseInt(year);
   const constituencyId = `CONSTITUENCY#${slug}`;
 
-  const result = await service.getPollingStationResults(constituencyId, yearNum);
+  const result = await service.getCompactPollingStationResults(constituencyId, yearNum);
 
   if (!result) {
     return (
@@ -151,7 +157,7 @@ export default async function PollingStationsPage({ params }: PageProps) {
               </div>
               <div className="w-px h-10 bg-white/10" />
               <div className="flex flex-col gap-1 text-center">
-                <span className="text-white text-xl leading-none tabular-nums">{result.pollingStations[0]?.candidateResults.length || 0}</span>
+                <span className="text-white text-xl leading-none tabular-nums">{result.candidates.length || 0}</span>
                 <span>Candidates</span>
               </div>
             </div>

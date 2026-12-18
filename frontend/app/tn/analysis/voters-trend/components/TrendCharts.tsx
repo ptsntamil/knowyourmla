@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { VoterTrendConstituency } from "@/lib/services/voter-trend.service";
 import {
   BarChart,
@@ -11,6 +12,8 @@ import {
   CartesianGrid,
 } from "recharts";
 
+const emptySubscribe = () => () => {};
+
 interface TrendChartsProps {
   topAddedVotes: VoterTrendConstituency[];
   topVoteGrowth: VoterTrendConstituency[];
@@ -18,6 +21,8 @@ interface TrendChartsProps {
 }
 
 export function TrendCharts({ topAddedVotes, topVoteGrowth, votesGrowthBuckets }: TrendChartsProps) {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
   // Format for BarChart
   const addedVotesData = topAddedVotes.map(c => ({
     name: c.name,
@@ -28,6 +33,24 @@ export function TrendCharts({ topAddedVotes, topVoteGrowth, votesGrowthBuckets }
     name: c.name,
     change: c.vote_growth_percentage
   }));
+
+  if (!mounted) {
+    return (
+      <div className="space-y-12">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div className="h-[400px] w-full bg-slate-50 animate-pulse rounded-lg" />
+          </div>
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <div className="h-[400px] w-full bg-slate-50 animate-pulse rounded-lg" />
+          </div>
+        </div>
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+          <div className="h-[350px] w-full bg-slate-50 animate-pulse rounded-lg" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-12">

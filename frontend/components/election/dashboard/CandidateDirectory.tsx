@@ -480,7 +480,7 @@ export default function CandidateDirectory({ initialCandidates, filterOptions }:
               <tr key={`${c.id}-${idx}`} className="group hover:bg-brand-gold/[0.02] transition-colors border-b border-slate-50 last:border-0">
                 <td className="py-6 px-8">
                   <div className="flex items-center gap-5">
-                    <Link href={`/tn/mla/${c.personId}`} className="relative block shrink-0">
+                    <Link href={`/tn/mla/${c.personId}`} prefetch={false} className="relative block shrink-0">
                       <div className="relative">
                         <ProfileImage
                           src={c.profilePic}
@@ -517,6 +517,7 @@ export default function CandidateDirectory({ initialCandidates, filterOptions }:
                   <div className="space-y-1">
                     <Link 
                       href={`/tn/constituency/${c.constituencyId}`}
+                      prefetch={false}
                       className="font-bold text-slate-700 hover:text-brand-gold transition-colors block"
                     >
                       {c.constituencyName}
@@ -620,7 +621,7 @@ export default function CandidateDirectory({ initialCandidates, filterOptions }:
             
             <div className="relative z-10 flex justify-between items-start">
               <div className="flex gap-5">
-                <Link href={`/tn/mla/${c.personId}`} className="relative shrink-0">
+                <Link href={`/tn/mla/${c.personId}`} prefetch={false} className="relative shrink-0">
                   <ProfileImage 
                     src={c.profilePic} 
                     alt={c.name} 
@@ -642,6 +643,7 @@ export default function CandidateDirectory({ initialCandidates, filterOptions }:
                   <div className="flex items-center gap-2">
                     <Link 
                       href={`/tn/constituency/${c.constituencyId}`}
+                      prefetch={false}
                       className="text-[10px] font-black text-slate-400 uppercase tracking-widest hover:text-brand-gold"
                     >
                       {c.constituencyName}

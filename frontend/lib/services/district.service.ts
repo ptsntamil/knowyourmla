@@ -125,7 +125,9 @@ export class DistrictService {
             inChargeMinisters.push({
               name: personRecord.name || candidateRecord.candidate_name,
               age: calculateAge(personRecord.birth_year || personRecord.birthyear) || (personRecord.age ? parseInt(personRecord.age) : null),
-              slug: (personRecord.name || candidateRecord.candidate_name).toLowerCase().replace(/[^a-z0-9]/g, "-"),
+              slug: (candidateRecord.person_id || personRecord.PK)
+                ? String(candidateRecord.person_id || personRecord.PK).replace(/^PERSON#/, "")
+                : (personRecord.name || candidateRecord.candidate_name).toLowerCase().replace(/[^a-z0-9]/g, "-"),
               constituency: constituency?.name || candidateRecord.constituency_id?.replace("CONSTITUENCY#", ""),
               constituencyId: candidateRecord.constituency_id,
               candidateId: candidateRecord.PK,
@@ -205,17 +207,29 @@ export class DistrictService {
         const winnerPromises = constituencies.map(c => this.constituencyRepo.getWinnerHistory(c.PK));
         const winnersResults = await Promise.all(winnerPromises);
         
+        const latestYearNum = parseInt(LATEST_ELECTION_YEAR);
         let currentWinners = winnersResults.map(history => {
-          return history.find((h: any) => parseInt(h.year) === parseInt(LATEST_ELECTION_YEAR));
+          const sorted = [...history].sort((a: any, b: any) => parseInt(b.year || "0") - parseInt(a.year || "0"));
+          return sorted.find((h: any) => {
+            const y = parseInt(h.year || "0");
+            return y >= latestYearNum && y <= latestYearNum + 99;
+          });
         }).filter(Boolean);
 
         // Fallback to previous election year if latest (2026) hasn't happened or has no data yet
         if (currentWinners.length === 0) {
           const { PREVIOUS_ELECTION_YEAR } = await import("../constants/elections");
+          const prevYearNum = parseInt(PREVIOUS_ELECTION_YEAR);
           currentWinners = winnersResults.map(history => {
-            return history.find((h: any) => parseInt(h.year) === parseInt(PREVIOUS_ELECTION_YEAR));
+            const sorted = [...history].sort((a: any, b: any) => parseInt(b.year || "0") - parseInt(a.year || "0"));
+            return sorted.find((h: any) => {
+              const y = parseInt(h.year || "0");
+              return y >= prevYearNum && y <= prevYearNum + 99;
+            });
           }).filter(Boolean);
         }
+
+        currentWinners = currentWinners.filter((w: any) => w.is_resigned !== true && w.is_deceased !== true);
 
         if (currentWinners.length === 0) return [];
 
@@ -246,7 +260,9 @@ export class DistrictService {
           return {
             name: person.name || w.candidate_name || "Unknown",
             age,
-            slug: (person.name || w.candidate_name || "Unknown").toLowerCase().replace(/[^a-z0-9]/g, "-"),
+            slug: w.person_id
+              ? String(w.person_id).replace(/^PERSON#/, "")
+              : (person.name || w.candidate_name || "Unknown").toLowerCase().replace(/[^a-z0-9]/g, "-"),
             constituency: constituency?.name || w.constituency_id?.replace("CONSTITUENCY#", ""),
             constituencyId: w.constituency_id,
             party: partyShort,

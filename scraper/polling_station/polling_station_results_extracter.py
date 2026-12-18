@@ -90,13 +90,20 @@ def is_data_valid(data):
         
     return False
 
+def _extract_station_number(ps):
+    """Extracts base integer station number from ps (int or str like '7 M')."""
+    if ps is None: return None
+    m = re.search(r'\d+', str(ps))
+    return int(m.group(0)) if m else None
+
 def _update_stations(stations_data, all_stations, current_state):
     """Updates the stations list from extracted chunk data."""
     new_found = 0
     for s in stations_data:
         if not isinstance(s, dict): continue
         if "ps" in s:
-            if not any(existing["ps"] == s["ps"] for existing in all_stations):
+            ps_key = str(s["ps"]).strip()
+            if not any(str(existing.get("ps", "")).strip() == ps_key for existing in all_stations):
                 all_stations.append(s)
                 new_found += 1
         elif "postal" in s or ("nota" in s and "rejected" in s):
@@ -224,11 +231,14 @@ def extract_polling_data(pdf_path, ac_id):
                 state["postal_data"] = existing.get("postal")
                 state["summary_data"] = existing.get("polling_station_summary")
                 if all_st:
-                    max_ps = max(int(s["ps"]) for s in all_st if "ps" in s)
-                    start = max_ps + 1
-                    chunk = 30 if len(cand) > 30 else (50 if len(cand) > 20 else 75)
-                    end = start + chunk - 1
-                    print(f"[*] Resuming from station {start}...")
+                    ps_nums = [_extract_station_number(s.get("ps")) for s in all_st if isinstance(s, dict) and "ps" in s]
+                    valid_nums = [n for n in ps_nums if n is not None]
+                    if valid_nums:
+                        max_ps = max(valid_nums)
+                        start = max_ps + 1
+                        chunk = 30 if len(cand) > 30 else (50 if len(cand) > 20 else 75)
+                        end = start + chunk - 1
+                        print(f"[*] Resuming from station {start}...")
         except Exception as e: print(f"[!] Resume error: {e}")
 
     with open(PROMPT_FILE, "r") as f: pt = f.read()

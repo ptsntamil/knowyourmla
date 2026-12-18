@@ -5,6 +5,14 @@ import PartyRolloutSnapshot from '@/components/election/dashboard/PartyRolloutSn
 import BreadcrumbSchema from '@/components/seo/BreadcrumbSchema';
 import { commonBreadcrumbs } from '@/lib/seo/breadcrumbs';
 import { buildMetadata } from '@/lib/seo/metadata';
+import { getElectionYearStaticParams } from '@/lib/seo/static-params';
+
+export const revalidate = 604800;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return getElectionYearStaticParams();
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ year: string }> }) {
   const { year } = await params;

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:polling-payload": "node --experimental-strip-types scripts/verify-polling-payload-size.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1015.0",

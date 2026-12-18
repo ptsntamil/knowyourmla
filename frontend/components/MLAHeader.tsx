@@ -10,6 +10,7 @@ import AssetBreakupCard from "./AssetBreakupCard";
 
 interface MLAHeaderProps {
    person: PersonDetail;
+   slug?: string;
    latestHistory?: ElectionHistoryRecord;
    criminalCases: number;
    totalAssets?: string;
@@ -30,7 +31,7 @@ const ensureAbsoluteUrl = (url: any, base: string) => {
 };
 
 export default function MLAHeader({
-   person, latestHistory, criminalCases, totalAssets, winRate,
+   person, slug, latestHistory, criminalCases, totalAssets, winRate,
    goldAssets, vehicleAssets, landAssets, assetBreakup, personalTitle = "Candidate", isResigned
 }: MLAHeaderProps) {
    // Assets Calculation Logic
@@ -152,7 +153,7 @@ export default function MLAHeader({
                         <ShareButton
                            title={`${person.name} ${personalTitle} Profile`}
                            text={`Check out ${person.name}'s ${personalTitle} profile on KnowYourMLA.`}
-                           url={`/tn/mla/${person.person_id}`}
+                           url={`/tn/mla/${slug || person.person_id.replace(/^PERSON#/i, "")}`}
                         />
 
                         {/* Social Profile Links */}

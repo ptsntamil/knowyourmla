@@ -4,6 +4,7 @@ import { OG_SIZE } from '@/lib/seo/og-templates';
 export const alt = 'Tamil Nadu MLAs and Their Cars: An Analysis of Election Affidavits';
 export const size = OG_SIZE;
 export const contentType = 'image/png';
+export const revalidate = 604800;
 
 export default async function Image() {
   return new ImageResponse(
@@ -187,7 +188,7 @@ export default async function Image() {
               Monthly Car Allowance
             </span>
             <span style={{ fontSize: '32px', fontWeight: 900, color: '#D4AF37', marginTop: '4px' }}>
-              ₹75,000 / mo
+              Rs. 75,000 / mo
             </span>
           </div>
         </div>

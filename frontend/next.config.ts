@@ -47,7 +47,23 @@ const nextConfig: NextConfig = {
       destination: "/tn/elections/:year",
       permanent: true,
     },
+    {
+      source: "/tn/constituency/:slug/election/:year/polling-stations",
+      destination: "/tn/booths/:slug",
+      permanent: true,
+    },
   ],
+  turbopack: {},
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        path: false,
+      };
+    }
+    return config;
+  },
 };
 
 export default nextConfig;
