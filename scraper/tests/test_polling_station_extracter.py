@@ -1330,8 +1330,8 @@ def test_rerun_mismatched_ranges_rolls_back_worse_result():
     assert all_stations[1]["v"]["1"] == 20
 
 
-def test_rerun_fallback_models_exclude_flash_lite():
-    """Test that RERUN_FALLBACK_MODELS avoids downgrading to flash-lite."""
+def test_rerun_fallback_models_exclude_pro_latest():
+    """Test that RERUN_FALLBACK_MODELS prioritizes flash models and avoids 429-prone pro-latest."""
     from polling_station.polling_station_extracter import (
         RERUN_FALLBACK_MODELS,
         _get_candidate_models,
@@ -1339,7 +1339,27 @@ def test_rerun_fallback_models_exclude_flash_lite():
 
     models = _get_candidate_models(None, "gemini-3.8-flash", fallback_models=RERUN_FALLBACK_MODELS)
     assert models[0] == "gemini-3.8-flash"
-    assert all("lite" not in m for m in models)
+    assert "gemini-pro-latest" not in models
+    assert "gemini-3.5-flash-lite" in models
+
+
+def test_try_extract_chunk_429_falls_back_before_exhausted():
+    """Test that 429 on one model falls back to the next model instead of aborting."""
+    mock_chat = MagicMock()
+    mock_chat._model = "gemini-3.8-flash"
+    mock_file = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = '{"stations": [{"ps": 1, "v": {"1": 100}}]}'
+
+    with patch("polling_station.polling_station_extracter._send_gemini_request") as mock_send:
+        mock_send.side_effect = [
+            Exception("429 RESOURCE_EXHAUSTED: Quota exceeded for 3.8-flash"),
+            mock_response,
+        ]
+        data, is_exhausted = _try_extract_chunk(mock_chat, mock_file, "prompt", ["k1"], 0)
+        assert data is not None
+        assert is_exhausted is False
+        assert mock_send.call_count == 2
 
 
 def test_extract_digital_pages_with_pdfplumber_digital_and_scanned():
@@ -1473,6 +1493,138 @@ def test_pdfplumber_skips_full_width_banner_rows_for_sl_no():
     assert col_map["sl_idx"] == 0
     assert col_map["ps_idx"] == 1
     assert col_map["electors_idx"] == 2
+
+
+def test_pdfplumber_none_of_above_and_noncontiguous_col_numbers():
+    """Test pdfplumber detects 'None of Above' (without 'the') and skips non-contiguous col index rows."""
+    from polling_station.polling_station_extracter import _identify_pdfplumber_columns, _parse_pdfplumber_page_tables
+
+    table = [
+        [".ON\n.LS", ".oN\nnoitatS\ngnilloP", "srotcelE\nlatoT", "No. of valid votes cast in favour of", None, "tnednepednI", "setov\ndilav\nfo\nlatoT", "latoT"],
+        [None, None, None, "A.C", "B.C", "evobA\nfo\nenoN", None, None],
+        ["1", "2", "3", "4", "5", "19", "33", "35"],
+        ["1", "1", "713", "224", "284", "3", "511", "511"],
+    ]
+
+    col_map = _identify_pdfplumber_columns(table)
+    assert col_map is not None
+    assert len(col_map["cand_indices"]) == 2
+    assert col_map["trailing"]["nota"] == 5
+
+    stations, _, _ = _parse_pdfplumber_page_tables([table], None)
+    assert len(stations) == 1
+    assert stations[0]["sl_no"] == 1
+    assert stations[0]["ps_no"] == "1"
+    assert stations[0]["electors"] == 713
+    assert stations[0]["nota"] == 3
+    assert stations[0]["v"] == {"1": 224, "2": 284}
+
+
+def test_pdfplumber_assigns_incremental_sl_no_across_pages_when_absent():
+    """Test pdfplumber assigns continuous incremental sl_no across pages when PDF lacks Sl. No. column."""
+    from polling_station.polling_station_extracter import extract_digital_pages_with_pdfplumber
+
+    page1_table = [
+        ["Serial No. of Polling Station", "No. of Valid votes cast in favour of", None, "Total of valid votes", "No. of rejected votes", "Votes for NOTA", "Total"],
+        [None, "CAND A", "CAND B", None, None, None, None],
+        ["1", "2", "3", "4", "5", "6", "7"],
+        ["1", "100", "50", "150", "0", "5", "155"],
+        ["2", "200", "80", "280", "0", "3", "283"],
+    ]
+    page2_table = [
+        ["Serial No. of Polling Station", "No. of Valid votes cast in favour of", None, "Total of valid votes", "No. of rejected votes", "Votes for NOTA", "Total"],
+        [None, "CAND A", "CAND B", None, None, None, None],
+        ["2A", "120", "60", "180", "0", "2", "182"],
+        ["3", "140", "70", "210", "0", "4", "214"],
+    ]
+
+    p1 = MagicMock()
+    p1.extract_text.return_value = "Serial No. of Polling Station ..."
+    p1.extract_tables.return_value = [page1_table]
+
+    p2 = MagicMock()
+    p2.extract_text.return_value = "Serial No. of Polling Station ..."
+    p2.extract_tables.return_value = [page2_table]
+
+    mock_pdf = MagicMock()
+    mock_pdf.pages = [p1, p2]
+    mock_pdf.__enter__.return_value = mock_pdf
+    mock_pdf.__exit__.return_value = False
+
+    all_st, cand, state = [], {}, {}
+    with patch("pdfplumber.open", return_value=mock_pdf):
+        dig, tot = extract_digital_pages_with_pdfplumber("dummy.pdf", all_st, cand, state)
+
+    assert dig == 2
+    assert tot == 2
+    assert [(s["sl_no"], s["ps_no"]) for s in all_st] == [
+        (1, "1"),
+        (2, "2"),
+        (3, "2A"),
+        (4, "3"),
+    ]
+
+
+def test_update_stations_and_replace_assign_incremental_sl_no_when_missing():
+    """Test _update_stations and _replace_or_append_station assign/preserve incremental sl_no."""
+    from polling_station.polling_station_extracter import (
+        _replace_or_append_station,
+        _update_stations,
+    )
+
+    all_st = []
+    state = {}
+    added = _update_stations(
+        [
+            {"ps_no": "1", "v": {"1": 10}, "total": 10},
+            {"ps_no": "1A", "v": {"1": 20}, "total": 20},
+        ],
+        all_st,
+        state,
+    )
+    assert added == 2
+    assert [(s["sl_no"], s["ps_no"]) for s in all_st] == [(1, "1"), (2, "1A")]
+
+    # Updating an existing station by ps_no without sl_no preserves its assigned sl_no
+    _replace_or_append_station(all_st, {"ps_no": "1A", "v": {"1": 25}, "total": 25})
+    assert all_st[1]["sl_no"] == 2
+    assert all_st[1]["total"] == 25
+
+    # Appending a new station without sl_no gets the next incremental sl_no
+    _replace_or_append_station(all_st, {"ps_no": "2", "v": {"1": 30}, "total": 30})
+    assert [(s["sl_no"], s["ps_no"]) for s in all_st] == [(1, "1"), (2, "1A"), (3, "2")]
+
+
+def test_sl_no_not_fabricated_when_sl_column_present():
+    """Test incremental sl_no is NOT fabricated when the Sl. No. column exists in the PDF/chunk."""
+    from polling_station.polling_station_extracter import _parse_pdfplumber_page_tables, _update_stations
+
+    table_with_sl_col = [
+        ["Sl.No.", "Serial No. of Polling Station", "No. of Valid votes cast in favour of", None, "Total of valid votes", "No. of rejected votes", "Votes for NOTA", "Total"],
+        [None, None, "CAND A", "CAND B", None, None, None, None],
+        ["1", "2", "3", "4", "5", "6", "7", "8"],
+        ["1", "1", "100", "50", "150", "0", "5", "155"],
+        ["", "2", "200", "80", "280", "0", "3", "283"],
+    ]
+    stations, col_map, _ = _parse_pdfplumber_page_tables([table_with_sl_col], None)
+    assert col_map is not None and col_map["sl_idx"] == 0
+    assert stations[0]["sl_no"] == 1
+    assert stations[1]["sl_no"] is None
+
+    all_st = []
+    _update_stations(
+        [
+            {"sl_no": 1, "ps_no": "1", "v": {"1": 10}, "total": 10},
+            {"ps_no": "2", "v": {"1": 20}, "total": 20},
+        ],
+        all_st,
+        {},
+    )
+    assert all_st[0]["sl_no"] == 1
+    assert all_st[1].get("sl_no") is None
+
+
+
 
 
 

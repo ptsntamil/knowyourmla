@@ -1,10 +1,32 @@
-export function generateXml(urls: any[]) {
-  const urlEntries = urls.map(u => `  <url>
-    <loc>${u.url}</loc>
-    <lastmod>${u.lastModified.toISOString()}</lastmod>
-    <changefreq>${u.changeFrequency}</changefreq>
+export interface SitemapUrlEntry {
+  url: string;
+  lastModified: Date | string;
+  changeFrequency: string;
+  priority: number | string;
+}
+
+export function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function generateXml(urls: SitemapUrlEntry[]) {
+  const urlEntries = urls.map(u => {
+    const lastMod = u.lastModified instanceof Date
+      ? u.lastModified.toISOString()
+      : u.lastModified;
+
+    return `  <url>
+    <loc>${escapeXml(u.url)}</loc>
+    <lastmod>${escapeXml(lastMod)}</lastmod>
+    <changefreq>${escapeXml(u.changeFrequency)}</changefreq>
     <priority>${u.priority}</priority>
-  </url>`).join("\n");
+  </url>`;
+  }).join("\n");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

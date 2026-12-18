@@ -58,6 +58,7 @@ export interface DistrictMLA {
   margin?: number | null;
   votes?: number | null;
   is_resigned?: boolean;
+  is_deceased?: boolean;
 }
 
 export interface DistrictInsights {
@@ -134,6 +135,7 @@ export interface WinnerHistoryRecord {
   win_rate?: number;
   age?: number;
   is_resigned?: boolean;
+  is_deceased?: boolean;
 }
 
 export interface ConstituencyStatYear {
@@ -189,6 +191,7 @@ export interface ElectionHistoryRecord {
   margin_percent?: number | null;
   assets?: string | number;
   is_resigned?: boolean;
+  is_deceased?: boolean;
 }
 
 export interface WinRate {
@@ -269,6 +272,7 @@ export interface MLAListItem {
   image_url?: string;
   education?: string;
   is_resigned?: boolean;
+  is_deceased?: boolean;
 }
 
 export interface MLAListResponse {

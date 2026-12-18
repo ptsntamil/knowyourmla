@@ -16,7 +16,7 @@ export class PersonRepository {
     });
   }
 
-  async getPersonByNormalizedName(normalizedName: string) {
+  async getPersonsByNormalizedName(normalizedName: string): Promise<any[]> {
     const response = await this.client.query({
       IndexName: "NameIndex",
       KeyConditionExpression: "normalized_name = :normalized_name",
@@ -27,9 +27,14 @@ export class PersonRepository {
 
     if (response.length > 0) {
       const metadataRecords = response.filter((r: any) => r.SK === "METADATA");
-      return metadataRecords.length > 0 ? metadataRecords[0] : response[0];
+      return metadataRecords.length > 0 ? metadataRecords : response;
     }
-    return null;
+    return [];
+  }
+
+  async getPersonByNormalizedName(normalizedName: string) {
+    const matches = await this.getPersonsByNormalizedName(normalizedName);
+    return matches.length === 1 ? matches[0] : null;
   }
 
   async getPersonsByIds(personIds: string[]) {

@@ -36,7 +36,8 @@ export async function generateMetadata({ params }: PageProps) {
   if (!result) return buildMetadata({ 
     title: "Election Result Not Found",
     description: "The requested constituency election results could not be found.",
-    path: `/tn/constituency/${slug}/election/${year}`
+    path: `/tn/constituency/${slug}/election/${year}`,
+    noIndex: true,
   });
 
   return buildMetadata({

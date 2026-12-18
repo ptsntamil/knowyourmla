@@ -1,5 +1,5 @@
 import React from 'react';
-import { Target, Users, Shield, Star, TrendingUp, Calendar } from 'lucide-react';
+import { Target, Users, Shield, Star, Calendar } from 'lucide-react';
 import { DistrictInsights } from '@/types/models';
 
 interface StateSnapshotProps {
@@ -17,11 +17,9 @@ export default function StateSnapshot({
     averageAge,
     dominantParty,
     genderSplit,
-    fresherVsRepeat
   } = insights;
 
   const womenPercentage = ((genderSplit.female / totalMLAs) * 100).toFixed(1);
-  const newcomerPercentage = ((fresherVsRepeat.fresher / totalMLAs) * 100).toFixed(1);
 
   const cards = [
     {
@@ -63,20 +61,12 @@ export default function StateSnapshot({
       icon: Calendar,
       color: 'text-emerald-600',
       bg: 'bg-emerald-50'
-    },
-    {
-      label: 'Newcomer Mix',
-      value: `${newcomerPercentage}%`,
-      helper: `${fresherVsRepeat.fresher} First-time MLAs`,
-      icon: TrendingUp,
-      color: 'text-violet-600',
-      bg: 'bg-violet-50'
     }
   ];
 
   return (
     <section className="space-y-8">
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {cards.map((card, index) => (
           <div
             key={index}

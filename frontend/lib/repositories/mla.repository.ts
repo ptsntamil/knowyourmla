@@ -26,7 +26,7 @@ export class MLARepository {
         ":winner": true,
         ":year": year,
       },
-      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, winning_margin, total_votes, total_assets, education, total_wins, margin_percentage, profile_pic, is_resigned",
+      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, winning_margin, total_votes, total_assets, education, total_wins, margin_percentage, profile_pic, is_resigned, is_deceased",
     });
   }
 
@@ -45,8 +45,32 @@ export class MLARepository {
         ":winner": true,
         ":year": year,
       },
-      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, vehicle_assets, asset_breakup, profile_pic, is_resigned",
+      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, vehicle_assets, asset_breakup, profile_pic, is_resigned, is_deceased",
     });
+  }
+
+  /**
+   * Resolves the candidate `year` values to query for a range.
+   *
+   * Bye-elections are registered in the elections table with the calendar `year`
+   * (e.g. 2026, category "Bye-Election") and a `year_code` (e.g. 202610), while
+   * candidate records use the code. So we collect `year_code` as well as `year`.
+   */
+  private async getAssemblyYearCodes(startYear: number, endYear: number): Promise<number[]> {
+    const allElections = await this.electionRepo.getAllElections();
+    const codes = new Set<number>();
+    for (const e of allElections) {
+      if (e.type !== "Assembly") continue;
+      if (e.year) codes.add(Number(e.year));
+      if (e.year_code) codes.add(Number(e.year_code));
+    }
+
+    const targetYears = Array.from(codes)
+      .filter((y) => Number.isFinite(y) && y >= startYear && y <= endYear)
+      .sort((a, b) => a - b);
+
+    // Fallback if the elections table is empty or missing data
+    return targetYears.length > 0 ? targetYears : [startYear];
   }
 
   /**
@@ -54,21 +78,7 @@ export class MLARepository {
    * Note: Queries only valid election years dynamically fetched from the elections table.
    */
   async getWinnersByYearRange(startYear: number, endYear: number) {
-    const allElections = await this.electionRepo.getAllElections();
-    
-    // Filter for Assembly elections to isolate relevant years (includes bye-elections if defined)
-    const validYears = Array.from(new Set(
-      allElections
-        .filter(e => e.type === "Assembly")
-        .map(e => e.year)
-    ));
-
-    let targetYears = validYears.filter(y => y >= startYear && y <= endYear);
-
-    // Fallback if the elections table is empty or missing data
-    if (targetYears.length === 0) {
-      targetYears = [startYear];
-    }
+    const targetYears = await this.getAssemblyYearCodes(startYear, endYear);
 
     const results = await Promise.all(targetYears.map(y => this.getWinnersByYear(y)));
     return results.flat();
@@ -78,21 +88,7 @@ export class MLARepository {
    * Fetches winners within a year range including vehicle_assets.
    */
   async getWinnersWithVehiclesByYearRange(startYear: number, endYear: number) {
-    const allElections = await this.electionRepo.getAllElections();
-    
-    // Filter for Assembly elections to isolate relevant years (includes bye-elections if defined)
-    const validYears = Array.from(new Set(
-      allElections
-        .filter(e => e.type === "Assembly")
-        .map(e => e.year)
-    ));
-
-    let targetYears = validYears.filter(y => y >= startYear && y <= endYear);
-
-    // Fallback if the elections table is empty or missing data
-    if (targetYears.length === 0) {
-      targetYears = [startYear];
-    }
+    const targetYears = await this.getAssemblyYearCodes(startYear, endYear);
 
     const results = await Promise.all(targetYears.map(y => this.getWinnersWithVehiclesByYear(y)));
     return results.flat();
@@ -111,7 +107,7 @@ export class MLARepository {
       ExpressionAttributeValues: {
         ":year": year,
       },
-      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, is_winner, is_resigned, total_votes, vote_percent, turnout_percent, total_assets, total_liabilities, age, sex, winning_margin, district_id, constituency_name, district_name, profile_pic, education, criminal_cases, profession, is_incumbent, new_comer, is_star_canidate, is_star_candidate, author_foused, author_focused, deposit_lost",
+      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, is_winner, is_resigned, is_deceased, total_votes, vote_percent, turnout_percent, total_assets, total_liabilities, age, sex, winning_margin, district_id, constituency_name, district_name, profile_pic, education, criminal_cases, profession, is_incumbent, new_comer, is_star_canidate, is_star_candidate, author_foused, author_focused, deposit_lost",
     });
   }
 
@@ -131,7 +127,7 @@ export class MLARepository {
         ":year": year,
       },
       // Projection: Slightly more detail for constituency-level candidate list
-      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, is_winner, is_resigned, total_assets, criminal_cases, education, profile_pic, winning_margin, total_votes, is_incumbent, new_comer",
+      ProjectionExpression: "PK, person_id, candidate_name, constituency_id, party_id, #year, is_winner, is_resigned, is_deceased, total_assets, criminal_cases, education, profile_pic, winning_margin, total_votes, is_incumbent, new_comer",
     });
   }
 }

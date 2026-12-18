@@ -30,6 +30,17 @@ import { categorizeEducation } from "../utils/insights";
 import { getSharedPartyInfo } from "./shared/party-cache";
 import { DistrictService } from "./district.service";
 
+export interface AmbiguousMLAMatch {
+  person_id: string;
+  slug: string;
+  name: string;
+  latest_year: number | null;
+  constituency: string;
+  party: string;
+  is_winner: boolean;
+  age?: number;
+}
+
 export class MLAService {
   private mlaRepo: MLARepository;
   private personRepo: PersonRepository;
@@ -276,6 +287,51 @@ export class MLAService {
     return parsed;
   }
 
+  async getAmbiguousMLAMatches(identifier: string): Promise<AmbiguousMLAMatch[]> {
+    return unstable_cache(
+      async (idStr: string): Promise<AmbiguousMLAMatch[]> => {
+        const normalizedSlug = idStr.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!normalizedSlug) return [];
+
+        const matches = await this.personRepo.getPersonsByNormalizedName(normalizedSlug);
+        if (matches.length <= 1) return [];
+
+        const results = await Promise.all(
+          matches.map(async (p: any): Promise<AmbiguousMLAMatch> => {
+            const history = await this.candidateRepo.getPersonHistory(p.PK);
+            history.sort((a: any, b: any) => parseInt(b.year || "0") - parseInt(a.year || "0"));
+            const latest = history[0] || {};
+            const partyInfo = latest.party_id ? await getSharedPartyInfo(latest.party_id) : null;
+            const constituency = (
+              latest.constituency_name ||
+              (latest.constituency_id || "").replace("CONSTITUENCY#", "").replace(/-/g, " ")
+            ).trim();
+            const birthYear = p.birth_year || p.birthyear;
+            const age = birthYear
+              ? new Date().getFullYear() - parseInt(birthYear)
+              : (p.age ? parseInt(p.age) : undefined);
+
+            return {
+              person_id: p.PK,
+              slug: String(p.PK).replace(/^PERSON#/, ""),
+              name: p.name || latest.candidate_name || "Unknown",
+              latest_year: latest.year ? parseInt(latest.year) : null,
+              constituency: constituency || "N/A",
+              party: (partyInfo?.short_name || (latest.party_id || "").replace("PARTY#", "") || "IND").toUpperCase(),
+              is_winner: Boolean(latest.is_winner),
+              age,
+            };
+          })
+        );
+
+        results.sort((a, b) => (b.latest_year || 0) - (a.latest_year || 0) || Number(b.is_winner) - Number(a.is_winner));
+        return results;
+      },
+      ["mla-ambiguous-matches", identifier],
+      { revalidate: 86400, tags: ["all-mla", `mla:${identifier.toLowerCase()}`] }
+    )(identifier);
+  }
+
   async getMLAProfile(identifier: string): Promise<MLAProfileResponse> {
     return unstable_cache(
       async (idStr: string): Promise<MLAProfileResponse> => {
@@ -288,7 +344,11 @@ export class MLAService {
         let personData = await this.personRepo.getPersonById(personId);
         if (!personData) {
           const normalizedSlug = identifier.toLowerCase().replace(/[^a-z0-9]/g, "");
-          personData = await this.personRepo.getPersonByNormalizedName(normalizedSlug);
+          const matches = await this.personRepo.getPersonsByNormalizedName(normalizedSlug);
+          if (matches.length > 1) {
+            throw new Error("Ambiguous person identifier");
+          }
+          personData = matches[0] || null;
         }
 
         if (!personData) {
@@ -368,6 +428,7 @@ export class MLAService {
             margin_percent: isWinner && hasResults ? parseFloat(record.margin_percentage || "0") : undefined,
             assets: normalizeTotalAssets(record.total_assets || record.assets || "0"),
             is_resigned: Boolean(record.is_resigned),
+            is_deceased: Boolean(record.is_deceased),
           });
 
           // For analytics trends (Assets, Income, Cases, etc.), we only need one data point per year.
@@ -531,7 +592,7 @@ export class MLAService {
 
           mlaList.push({
             person_id: pId,
-            slug: this.slugify(displayName),
+            slug: pId ? String(pId).replace(/^PERSON#/, "") : this.slugify(displayName),
             name: displayName,
             image_url: normalizeCandidateProfilePic(winner.profile_pic || personMeta.image_url) || undefined,
             constituency: consti.name || constId.replace("CONSTITUENCY#", "").replace(/-/g, " ").replace(/\b\w/g, (l: any) => l.toUpperCase()),
@@ -544,6 +605,7 @@ export class MLAService {
             period: getAssemblyPeriod(year),
             education: categorizeEducation(personMeta.education || winner.education),
             is_resigned: Boolean(winner.is_resigned),
+            is_deceased: Boolean(winner.is_deceased),
           });
         }
 
@@ -607,7 +669,7 @@ export class MLAService {
 
           mlaList.push({
             person_id: pId,
-            slug: this.slugify(displayName),
+            slug: pId ? String(pId).replace(/^PERSON#/, "") : this.slugify(displayName),
             name: displayName,
             image_url: normalizeCandidateProfilePic(winner.profile_pic || personMeta.image_url) || undefined,
             constituency: consti.name || constId.replace("CONSTITUENCY#", "").replace(/-/g, " ").replace(/\b\w/g, (l: any) => l.toUpperCase()),

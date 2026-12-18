@@ -12,7 +12,7 @@ import AnswerSnippet from "@/components/seo/AnswerSnippet";
 import FAQSection from "@/components/seo/FAQSection";
 import BreadcrumbSchema from "@/components/seo/BreadcrumbSchema";
 import JsonLd from "@/components/seo/JsonLd";
-import { AttendanceWidget, QuestionsWidget } from "@/components/MetricWidgets";
+import { MLAService } from "@/lib/services/mla.service";
 import IncomeDetailsTable from "@/components/IncomeDetailsTable";
 import ElectionExpensesWidget from "@/components/ElectionExpensesWidget";
 import { LATEST_ELECTION_YEAR, LAST_COMPLETED_ELECTION_YEAR } from "@/lib/constants/elections";
@@ -37,9 +37,18 @@ export async function generateMetadata({ params }: PageProps) {
     const name = profile.person.name;
     const latestElection = profile.history[0];
     const isWinner = latestElection?.winner === true;
-    const isCurrent = latestElection?.year === parseInt(LATEST_ELECTION_YEAR) && isWinner;
+    const isLatestTerm = latestElection?.year === parseInt(LATEST_ELECTION_YEAR) || latestElection?.year === 202610;
+    const isCurrent = isLatestTerm && isWinner && !latestElection?.is_resigned && !latestElection?.is_deceased;
     const constituency = latestElection?.constituency || "N/A";
     const party = latestElection?.party || "Independent";
+
+    const hasAnyWin = profile.history.some((h: any) => h.winner === true);
+    const hasItr = Boolean(profile.analytics?.itr_history && Object.keys(profile.analytics.itr_history).length > 0);
+    const hasExpenses = Boolean(profile.analytics?.election_expenses_trend?.some((e: any) => e.amount > 0));
+    const isThinProfile =
+      profile.person.person_id === "PERSON#nota" ||
+      profile.history.length === 0 ||
+      (!hasAnyWin && !hasItr && !hasExpenses);
 
     const titleSuffix = isCurrent ? "MLA Profile" : "Candidate Profile";
     const seoDescription = isCurrent
@@ -50,9 +59,21 @@ export async function generateMetadata({ params }: PageProps) {
       title: `${name} ${titleSuffix} | Assets, Income, Criminal Cases`,
       description: seoDescription,
       path: `/tn/mla/${slug}`,
-      keywords: [`${name}`, `${constituency} ${isCurrent ? 'MLA' : 'Candidate'}`, `${party}`, "Tamil Nadu Politics", "MLA Assets", "Criminal Cases"]
+      keywords: [`${name}`, `${constituency} ${isCurrent ? 'MLA' : 'Candidate'}`, `${party}`, "Tamil Nadu Politics", "MLA Assets", "Criminal Cases"],
+      noIndex: isThinProfile,
     });
   } catch (error) {
+    const mlaService = new MLAService();
+    const matches = await mlaService.getAmbiguousMLAMatches(slug).catch(() => []);
+    if (matches.length > 1) {
+      const displayLabel = matches[0]?.name || slug;
+      return buildMetadata({
+        title: `Multiple Profiles for ${displayLabel} | KnowYourMLA`,
+        description: `Multiple candidates share the name ${displayLabel}. Choose the specific constituency and election year profile.`,
+        path: `/tn/mla/${slug}`,
+        noIndex: true,
+      });
+    }
     return buildMetadata({
       title: "MLA Profile",
       description: "View detailed MLA profile including political history and assets.",
@@ -68,21 +89,71 @@ export default async function MLAProfilePage({ params }: PageProps) {
   try {
     profile = await fetchMLAProfile(slug);
   } catch (error) {
+    const mlaService = new MLAService();
+    const matches = await mlaService.getAmbiguousMLAMatches(slug).catch(() => []);
+    if (matches.length > 1) {
+      return (
+        <div className="min-h-screen bg-page-bg">
+          <main className="max-w-4xl mx-auto px-4 py-16 space-y-8">
+            <div className="space-y-3">
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-gold">Disambiguation</p>
+              <h1 className="text-3xl font-black text-brand-dark uppercase tracking-tight">
+                Multiple profiles match &ldquo;{matches[0]?.name || slug}&rdquo;
+              </h1>
+              <p className="text-sm text-slate-600">
+                Select the specific candidate or MLA below by constituency, party, and election year.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {matches.map((match) => (
+                <Link
+                  key={match.person_id}
+                  href={`/tn/mla/${match.slug}`}
+                  className="bg-white rounded-2xl p-6 border border-slate-200 hover:border-brand-gold transition-colors shadow-sm flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-black text-lg text-brand-dark">{match.name}</span>
+                    <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${match.is_winner ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
+                      {match.is_winner ? "MLA / Winner" : "Candidate"}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-700 capitalize">
+                    {match.constituency.toLowerCase()}
+                  </div>
+                  <div className="text-xs text-slate-500 flex flex-wrap gap-3">
+                    <span>Party: {match.party}</span>
+                    {match.latest_year && <span>Year: {match.latest_year}</span>}
+                    {match.age && <span>Age: {match.age}</span>}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </main>
+        </div>
+      );
+    }
     notFound();
   }
 
   const latestElection = profile.history?.[0];
   const isWinner = latestElection?.winner === true;
-  const isCurrent = latestElection?.year === parseInt(LATEST_ELECTION_YEAR) && isWinner;
+  const isLatestTerm = latestElection?.year === parseInt(LATEST_ELECTION_YEAR) || latestElection?.year === 202610;
+  const isCurrent = isLatestTerm && isWinner && !latestElection?.is_resigned && !latestElection?.is_deceased;
   const isFormer = !isCurrent && profile.history.some((h: any) => h.winner === true);
 
   const { PortfolioService } = await import("@/lib/services/portfolio.service");
   const portfolioService = new PortfolioService();
   const ministryHistory = await portfolioService.getMinisterProfileHistory(profile.person.person_id);
 
-  const personalTitle = isCurrent 
-    ? (latestElection?.is_resigned ? "Former MLA (Resigned)" : "MLA") 
-    : (isFormer ? "Former MLA" : "Candidate");
+  const personalTitle = isCurrent
+    ? "MLA"
+    : latestElection?.is_deceased
+      ? "Former MLA (Deceased)"
+      : latestElection?.is_resigned
+        ? "Former MLA (Resigned)"
+        : isFormer
+          ? "Former MLA"
+          : "Candidate";
 
   const criminalCases = profile.analytics?.criminal_case_trend?.length > 0
     ? profile.analytics.criminal_case_trend[profile.analytics.criminal_case_trend.length - 1].cases
@@ -259,14 +330,6 @@ export default async function MLAProfilePage({ params }: PageProps) {
             <section className="space-y-8">
               <h2 className="text-3xl font-black text-brand-dark uppercase tracking-tighter">Income Details</h2>
               <IncomeDetailsTable itrHistory={profile.analytics.itr_history} />
-            </section>
-
-            <section className="space-y-8">
-              <h2 className="text-3xl font-black text-brand-dark uppercase tracking-tighter">Impact Widgets</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <AttendanceWidget />
-                <QuestionsWidget />
-              </div>
             </section>
           </div>
 

@@ -18,6 +18,14 @@ export async function generateMetadata() {
 export default function NewsListPage() {
   const blogs = [
     {
+      title: "Govt Car for MLAs: Full List of 123 Tamil Nadu MLAs Who Opted In",
+      slug: "tn-mlas-government-car-allotment-list-2026",
+      date: "December 18, 2026",
+      readTime: "7 min",
+      description: "Every MLA in Assembly Secretariat Order No. 153 who opted for a government Mahindra Scorpio, the cars they declared in their affidavits, the CPI withdrawal, and the official usage rules.",
+      category: "News"
+    },
+    {
       title: "Tamil Nadu Election 2026: How Political Parties Reported Their Election Expenditure",
       slug: "2026-tamil-nadu-election-expenditure-party-wise-analysis",
       date: "October 10, 2026",
@@ -28,8 +36,8 @@ export default function NewsListPage() {
     {
       title: "Tamil Nadu MLAs and Their Cars: An Analysis of Election Affidavits",
       slug: "tn-mlas-cars-vehicles-analysis-2026",
-      date: "August 24, 2026",
-      readTime: "5 min",
+      date: "December 17, 2026",
+      readTime: "6 min",
       description: "Discover how many cars Tamil Nadu MLAs own, who drives premium cars like Audi and Benz, and the details of the TN government scheme providing cars and allowances.",
       category: "Analysis"
     },

@@ -132,7 +132,9 @@ export class ConstituencyService {
             party: partyInfo,
             margin,
             person_id: h.person_id,
-            slug: winnerName !== "Unknown" ? this.slugify(winnerName) : undefined,
+            slug: h.person_id
+              ? String(h.person_id).replace(/^PERSON#/, "")
+              : (winnerName !== "Unknown" ? this.slugify(winnerName) : undefined),
             education: h.education || personMeta.education,
             profession: h.profession || personMeta.profession,
             total_assets: normalizeTotalAssets(h.total_assets || personMeta.total_assets),
@@ -142,6 +144,7 @@ export class ConstituencyService {
             win_rate: winRate,
             age: personMeta.birth_year ? new Date().getFullYear() - parseInt(personMeta.birth_year) : (personMeta.age ? parseInt(personMeta.age) : undefined),
             is_resigned: Boolean(h.is_resigned),
+            is_deceased: Boolean(h.is_deceased),
           });
         }
 

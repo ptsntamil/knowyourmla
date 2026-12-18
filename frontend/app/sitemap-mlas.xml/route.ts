@@ -1,36 +1,48 @@
 import { NextResponse } from 'next/server';
+import { unstable_cache } from 'next/cache';
 import { fetchMLAs } from '@/services/api';
 import { generateXml } from '@/lib/sitemap-utils';
 import { AVAILABLE_ELECTION_YEARS } from '@/lib/constants/elections';
 
 export const revalidate = 86400;
 
-export async function GET() {
-  const domain = process.env.NEXT_PUBLIC_BASE_URL || 'https://knowyourmla.info';
-  const tnBaseUrl = `${domain}/tn`;
-
-  try {
-    const years = AVAILABLE_ELECTION_YEARS.map(y => parseInt(y));
+const getCachedMlaSlugs = unstable_cache(
+  async (): Promise<string[]> => {
+    const years = AVAILABLE_ELECTION_YEARS.map(y => parseInt(y, 10));
     const results = await Promise.allSettled(years.map(year => fetchMLAs(year)));
 
-    let allMlas: any[] = [];
+    const slugSet = new Set<string>();
     results.forEach((res, index) => {
       if (res.status === 'fulfilled') {
-        allMlas = [...allMlas, ...(res.value?.mlas || [])];
+        for (const mla of res.value?.mlas || []) {
+          if (mla.slug && mla.person_id !== 'PERSON#nota') {
+            slugSet.add(mla.slug);
+          }
+        }
       } else {
         console.error(`MLA sitemap data fetch error for ${years[index]}:`, res.reason);
       }
     });
 
-    // Ensure uniqueness by slug
-    const uniqueMlas = Array.from(new Map(allMlas.map(m => [m.slug, m])).values());
+    return Array.from(slugSet);
+  },
+  ['sitemap-mla-slugs'],
+  { revalidate: 86400, tags: ['all-mla'] }
+);
 
-    const urls = (uniqueMlas || []).map((m: any) => ({
-      url: `${tnBaseUrl}/mla/${m.slug}`,
-      lastModified: new Date(),
+export async function GET() {
+  const domain = process.env.NEXT_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://knowyourmla.info';
+  const tnBaseUrl = `${domain}/tn`;
+
+  try {
+    const slugs = await getCachedMlaSlugs();
+    const now = new Date();
+    const urls = slugs.map(slug => ({
+      url: `${tnBaseUrl}/mla/${slug}`,
+      lastModified: now,
       changeFrequency: 'weekly',
       priority: 0.8,
-    })).filter((u: any) => u.url.split('/').pop());
+    }));
 
     const xml = generateXml(urls);
     return new NextResponse(xml, {

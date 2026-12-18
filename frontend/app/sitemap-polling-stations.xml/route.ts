@@ -35,15 +35,6 @@ export async function GET() {
           changeFrequency: 'weekly',
           priority: 0.8,
         });
-
-        // Legacy election-specific polling stations table URL (preserved for backward compatibility)
-        const legacyBaseUrl = `${tnBaseUrl}/constituency/${slug}/election/${currentYear}/polling-stations`;
-        urls.push({
-          url: legacyBaseUrl,
-          lastModified: new Date(),
-          changeFrequency: 'monthly',
-          priority: 0.6,
-        });
       })
     );
 

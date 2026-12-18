@@ -47,6 +47,11 @@ const nextConfig: NextConfig = {
       destination: "/tn/elections/:year",
       permanent: true,
     },
+    {
+      source: "/tn/constituency/:slug/election/:year/polling-stations",
+      destination: "/tn/booths/:slug",
+      permanent: true,
+    },
   ],
   turbopack: {},
   webpack: (config, { isServer }) => {

@@ -188,7 +188,7 @@ export default async function Image() {
               Monthly Car Allowance
             </span>
             <span style={{ fontSize: '32px', fontWeight: 900, color: '#D4AF37', marginTop: '4px' }}>
-              ₹75,000 / mo
+              Rs. 75,000 / mo
             </span>
           </div>
         </div>

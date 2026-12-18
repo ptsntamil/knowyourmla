@@ -21,7 +21,7 @@ PDF_DIR = os.path.join(ASSETS_DIR, "pdf")
 PROMPT_FILE = "/Users/ideas2it/Projects/personal/knowyourmla/scraper/assets/polling_extraction_prompt.txt"
 DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
 FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
-RERUN_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-pro-latest"]
+RERUN_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 MODEL_ALIASES = {
     "latest": "gemini-3.8-flash",
@@ -491,6 +491,18 @@ def _station_already_exists(
     return False
 
 
+def _next_incremental_sl_no(stations: List[Dict[str, Any]]) -> int:
+    """Returns the next 1-based sequential sl_no after the highest existing sl_no."""
+    existing_sls = [
+        n
+        for s in stations
+        if isinstance(s, dict) and s.get("sl_no") is not None
+        for n in (extract_station_number(s.get("sl_no")),)
+        if n is not None
+    ]
+    return (max(existing_sls) + 1) if existing_sls else (len(stations) + 1)
+
+
 def _update_stations(
     stations_data: List[Dict[str, Any]],
     all_stations: List[Dict[str, Any]],
@@ -507,6 +519,10 @@ def _update_stations(
         Number of newly added polling stations.
     """
     new_found = 0
+    chunk_has_sl = any(
+        isinstance(st, dict) and extract_station_number(st.get("sl_no")) is not None
+        for st in stations_data
+    )
     for s in stations_data:
         if not isinstance(s, dict):
             continue
@@ -517,6 +533,8 @@ def _update_stations(
             ps_key = str(raw_val).strip()
             new_sl = extract_station_number(s.get("sl_no"))
             if not _station_already_exists(all_stations, new_sl, ps_key):
+                if not chunk_has_sl and new_sl is None:
+                    s["sl_no"] = _next_incremental_sl_no(all_stations)
                 all_stations.append(s)
                 new_found += 1
         elif "postal" in s or ("nota" in s and "rejected" in s):
@@ -993,6 +1011,7 @@ def _try_extract_chunk(
         Tuple of (parsed_json_dict, is_key_exhausted).
     """
     models_to_try = _get_candidate_models(chat, fallback_models=fallback_models)
+    saw_429 = False
 
     for idx, model_name in enumerate(models_to_try):
         if hasattr(chat, "_model"):
@@ -1026,9 +1045,15 @@ def _try_extract_chunk(
         except Exception as exc:
             msg = str(exc)
             if "RESOURCE_EXHAUSTED" in msg or "429" in msg:
+                saw_429 = True
+                if idx + 1 < len(models_to_try):
+                    next_model = models_to_try[idx + 1]
+                    print(f"[!] Model '{model_name}' quota exhausted (429). Falling back to '{next_model}'...")
+                    time.sleep(1)
+                    continue
                 _print_alert_banner(
                     f"API KEY {key_index} EXHAUSTED (429 / RESOURCE_EXHAUSTED)",
-                    "Quota limit reached. Rotating to next key or stopping...",
+                    "All fallback models hit quota limits. Rotating to next key or stopping...",
                 )
                 return None, True
             if _is_retryable_model_error(msg) and idx + 1 < len(models_to_try):
@@ -1037,8 +1062,14 @@ def _try_extract_chunk(
                 time.sleep(1)
                 continue
             print(f"[!] Error: {exc}")
-            return None, False
+            return None, saw_429
 
+    if saw_429:
+        _print_alert_banner(
+            f"API KEY {key_index} EXHAUSTED (429 / RESOURCE_EXHAUSTED)",
+            "All fallback models failed/exhausted. Rotating to next key or stopping...",
+        )
+        return None, True
     return None, False
 
 
@@ -1513,8 +1544,11 @@ def _replace_or_append_station(
     for idx, existing in enumerate(all_stations):
         ex_val = existing.get("ps_no") if existing.get("ps_no") is not None else existing.get("ps")
         if str(ex_val if ex_val is not None else "").strip() == ps_str:
+            if existing.get("sl_no") is not None:
+                new_station["sl_no"] = existing["sl_no"]
             all_stations[idx] = new_station
             return
+    new_station["sl_no"] = _next_incremental_sl_no(all_stations)
     all_stations.append(new_station)
 
 
@@ -2742,7 +2776,7 @@ def _match_trailing_col_role(header_text: str) -> Optional[str]:
     for txt in (norm, rev):
         if "tender" in txt:
             return "tendered"
-        if "nota" in txt or "noneoftheabove" in txt:
+        if "nota" in txt or "noneoftheabove" in txt or "noneofabove" in txt:
             return "nota"
         if "reject" in txt:
             return "rej"
@@ -2754,10 +2788,21 @@ def _match_trailing_col_role(header_text: str) -> Optional[str]:
 
 
 def _is_col_number_row(cells: List[str]) -> bool:
-    """Returns True if row is a sequential 1..N or [1]..[N] column-index header row."""
+    """Returns True if row is a column-index header row (1, 2, 3... or [1], [2]...)."""
     if len(cells) < 4:
         return False
-    return all(cells[i].strip("[]() ") == str(i + 1) for i in range(len(cells)))
+    nums: List[int] = []
+    for c in cells:
+        s = c.strip("[]() ")
+        if not s.isdigit():
+            return False
+        nums.append(int(s))
+    return (
+        nums[0] == 1
+        and nums[1] == 2
+        and nums[2] == 3
+        and all(nums[i] < nums[i + 1] for i in range(len(nums) - 1))
+    )
 
 
 def _extract_table_header_rows(table: List[List[Any]]) -> Tuple[List[List[str]], int]:
@@ -2769,7 +2814,7 @@ def _extract_table_header_rows(table: List[List[Any]]) -> Tuple[List[List[str]],
         if _is_col_number_row(cells):
             data_start_idx = idx + 1
             continue
-        first_num = _parse_int_cell(cells[0]) if cells else None
+        first_num = extract_station_number(cells[0]) if cells else None
         int_cells = sum(1 for c in cells[1:] if _parse_int_cell(c) is not None)
         if first_num is not None and len(cells) > 3 and int_cells >= 3:
             data_start_idx = idx
@@ -2953,11 +2998,13 @@ def _classify_summary_row_label(label: str) -> Optional[str]:
 def _parse_pdfplumber_page_tables(
     tables: List[List[List[Any]]],
     prev_col_map: Optional[Dict[str, Any]],
+    start_sl_no: int = 1,
 ) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]], Dict[str, Any]]:
     """Parses all Form-20 tables on a single digital PDF page."""
     page_stations: List[Dict[str, Any]] = []
     page_meta: Dict[str, Any] = {}
     col_map = prev_col_map
+    next_sl_no = start_sl_no
 
     for table in tables:
         detected = _identify_pdfplumber_columns(table)
@@ -3003,9 +3050,13 @@ def _parse_pdfplumber_page_tables(
 
             if not ps_raw or extract_station_number(ps_raw) is None:
                 continue
-            sl_num = _parse_int_cell(sl_raw)
+            if col_map["sl_idx"] is None:
+                assigned_sl: Optional[int] = next_sl_no
+                next_sl_no += 1
+            else:
+                assigned_sl = _parse_int_cell(sl_raw)
             station: Dict[str, Any] = {
-                "sl_no": sl_num if sl_num is not None else len(page_stations) + 1,
+                "sl_no": assigned_sl,
                 "ps_no": ps_raw,
                 "ps": ps_raw,
                 "v": votes,
@@ -3051,6 +3102,7 @@ def extract_digital_pages_with_pdfplumber(
     digital_pages = 0
     total_pages = 0
     col_map: Optional[Dict[str, Any]] = None
+    next_sl_no = _next_incremental_sl_no(all_st)
 
     with pdfplumber.open(pdf_path) as pdf:
         total_pages = len(pdf.pages)
@@ -3060,7 +3112,9 @@ def extract_digital_pages_with_pdfplumber(
             tables = page.extract_tables() or []
             if not tables:
                 continue
-            page_stations, col_map, page_meta = _parse_pdfplumber_page_tables(tables, col_map)
+            page_stations, col_map, page_meta = _parse_pdfplumber_page_tables(
+                tables, col_map, start_sl_no=next_sl_no
+            )
             if not page_stations and not page_meta:
                 continue
 
@@ -3069,6 +3123,7 @@ def extract_digital_pages_with_pdfplumber(
                 if len(row_errors) > max(1, len(page_stations) // 4):
                     continue
                 _update_stations(page_stations, all_st, state)
+                next_sl_no = _next_incremental_sl_no(all_st)
             if col_map and not cand and col_map.get("cand_names"):
                 cand.update(col_map["cand_names"])
             if "summary" in page_meta and is_data_valid(page_meta["summary"]):

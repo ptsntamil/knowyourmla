@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { DistrictInsights as DistrictInsightsType, DistrictMLA } from "@/types/models";
-import { Users, Trophy, Target, Star, Shield, GraduationCap, Briefcase, TrendingUp } from "lucide-react";
+import { Users, Trophy, Target, Star, Shield, GraduationCap, Briefcase } from "lucide-react";
 import Card from "@/components/ui/Card";
 
 interface DistrictInsightsProps {
@@ -18,8 +18,7 @@ export default function DistrictInsights({ insights, mlas }: DistrictInsightsPro
     richestMla,
     dominantParty,
     genderSplit,
-    educationSummary,
-    fresherVsRepeat
+    educationSummary
   } = insights;
 
   const dominantPartyMeta = dominantParty 
@@ -51,21 +50,13 @@ export default function DistrictInsights({ insights, mlas }: DistrictInsightsPro
       icon: Star,
       color: "text-rose-600",
       bg: "bg-rose-50"
-    },
-    {
-      label: "Experience",
-      value: `${fresherVsRepeat.fresher} Fresh / ${fresherVsRepeat.repeat} Repeat`,
-      helper: "First-time vs Multi-term",
-      icon: TrendingUp,
-      color: "text-brand-green",
-      bg: "bg-brand-green/10"
     }
   ];
 
   return (
     <div className="space-y-8">
       {/* Metrics Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         {statCards.map((card: any) => (
           <div key={card.label} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
             <div className={`w-10 h-10 rounded-xl ${card.bg} ${card.color} flex items-center justify-center`}>
